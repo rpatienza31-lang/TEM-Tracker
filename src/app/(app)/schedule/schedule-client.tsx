@@ -295,6 +295,8 @@ function ScheduleCard({
         status.card,
         // Align-only COT (DLP only) gets an orange ring so it's spotted instantly.
         isAlign && "ring-2 ring-orange-400 dark:ring-orange-500",
+        // Red alert wins the visual — a bold red ring around the whole card.
+        item.redAlert && "ring-2 ring-red-500 dark:ring-red-500",
         pending && "opacity-50",
       )}
     >
@@ -339,6 +341,13 @@ function ScheduleCard({
           </span>
         )}
       </div>
+
+      {item.redAlert && (
+        <div className="mt-1 rounded bg-red-600 px-1.5 py-1 text-[11px] font-bold leading-snug text-white">
+          🚨 RED ALERT — customer waiting
+          {item.redAlertNote && <span className="block font-normal">{item.redAlertNote}</span>}
+        </div>
+      )}
 
       {/* Paired deliverable's editor — e.g. a PPT card shows who has the DLP file. */}
       {item.counterpartType && (

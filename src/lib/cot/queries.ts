@@ -95,6 +95,44 @@ export async function getMyCotItems(userId: string, statuses: ItemStatus[]): Pro
   return rows;
 }
 
+export type MyRedAlertCot = {
+  id: string;
+  type: DeliverableType;
+  customerName: string;
+  subjectName: string | null;
+  topic: string | null;
+  deadline: string;
+  redAlertNote: string | null;
+};
+
+/**
+ * Red-alert COT deliverables assigned to this editor that aren't done yet — a
+ * customer urgently waiting for their files. Powers the editor's dashboard
+ * banner so they prioritize these. Soonest deadline first.
+ */
+export async function getMyRedAlertCotItems(userId: string): Promise<MyRedAlertCot[]> {
+  return db
+    .select({
+      id: customOrderItems.id,
+      type: customOrderItems.type,
+      customerName: customOrders.customerName,
+      subjectName: customOrders.subjectName,
+      topic: customOrders.topic,
+      deadline: customOrders.deadline,
+      redAlertNote: customOrders.redAlertNote,
+    })
+    .from(customOrderItems)
+    .innerJoin(customOrders, eq(customOrders.id, customOrderItems.orderId))
+    .where(
+      and(
+        eq(customOrderItems.assigneeId, userId),
+        eq(customOrders.redAlert, true),
+        inArray(customOrderItems.status, ["claimed", "in_review", "revision"]),
+      ),
+    )
+    .orderBy(asc(customOrders.deadline));
+}
+
 export type CotItemView = {
   id: string;
   type: "DLP" | "PPT" | "COT_DLP" | "COT_PPT";

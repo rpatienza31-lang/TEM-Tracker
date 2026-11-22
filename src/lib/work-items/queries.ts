@@ -171,6 +171,9 @@ export type ScheduleEntry = {
   points: number;
   scheduleNote: string | null;
   cotWorkKind: "new" | "align" | null; // COT only: brand-new work vs. alignment
+  // COT red alert: customer urgently waiting for files. Catalog items are false.
+  redAlert: boolean;
+  redAlertNote: string | null;
   // The paired deliverable (DLP↔PPT) so, e.g., a PPT editor sees who has the
   // DLP file. Null when there is no counterpart.
   counterpartType: DeliverableType | null;
@@ -267,6 +270,8 @@ export async function getScheduleItems(
     points: Number(r.pointsValue ?? 0),
     scheduleNote: r.scheduleNote,
     cotWorkKind: null,
+    redAlert: false,
+    redAlertNote: null,
     counterpartType: r.counterpartType ?? null,
     counterpartAssigneeName: r.counterpartAssigneeName ?? null,
     overdue: (r.dueDate as string) < today,
@@ -305,6 +310,8 @@ export async function getScheduleItems(
       topic: customOrders.topic,
       scheduleNote: customOrders.scheduleNote,
       workKind: customOrders.workKind,
+      redAlert: customOrders.redAlert,
+      redAlertNote: customOrders.redAlertNote,
       counterpartType: cotSibling.type,
       counterpartAssigneeName: cotSiblingUser.fullName,
     })
@@ -339,6 +346,8 @@ export async function getScheduleItems(
       points: Number(r.pointsValue ?? 0),
       scheduleNote: r.scheduleNote,
       cotWorkKind: r.workKind,
+      redAlert: r.redAlert,
+      redAlertNote: r.redAlertNote,
       counterpartType: r.counterpartType ?? null,
       counterpartAssigneeName: r.counterpartAssigneeName ?? null,
       overdue: r.plannedFor < today,

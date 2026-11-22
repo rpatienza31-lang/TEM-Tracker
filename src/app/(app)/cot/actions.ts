@@ -57,6 +57,7 @@ export async function setCotRedAlertAction(orderId: string, on: boolean, note: s
   if (result.ok) {
     revalidatePath("/cot");
     revalidatePath("/");
+    revalidatePath("/schedule");
   }
   return result;
 }

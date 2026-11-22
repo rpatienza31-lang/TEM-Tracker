@@ -23,7 +23,8 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/db/client";
 import { terms } from "@/db/schema";
 import { getDashboardCounts, getMyWorkItems } from "@/lib/work-items/queries";
-import { getMyCotItems, getActiveRedAlertCount } from "@/lib/cot/queries";
+import { getMyCotItems, getActiveRedAlertCount, getMyRedAlertCotItems } from "@/lib/cot/queries";
+import { DELIVERABLE_TYPE_LABELS } from "@/lib/constants";
 import { getProductivityStats, type EditorProductivity } from "@/lib/quota/productivity";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -40,12 +41,13 @@ export default async function DashboardPage() {
   const today = formatInTimeZone(new Date(), PH_TZ, "EEEE, MMMM d, yyyy");
 
   if (user.role === "editor") {
-    const [active, submitted, revisions, cot, stats] = await Promise.all([
+    const [active, submitted, revisions, cot, stats, redAlerts] = await Promise.all([
       getMyWorkItems(user.id, ["claimed"]),
       getMyWorkItems(user.id, ["in_review"]),
       getMyWorkItems(user.id, ["revision"]),
       getMyCotItems(user.id, ["claimed", "in_review", "revision"]),
       getProductivityStats(),
+      getMyRedAlertCotItems(user.id),
     ]);
     const mine = stats.find((s) => s.editorId === user.id);
 
@@ -57,6 +59,34 @@ export default async function DashboardPage() {
           today={today}
           cycle={mine}
         />
+
+        {redAlerts.length > 0 && (
+          <div className="rounded-xl border-2 border-red-500 bg-red-50 p-4 shadow-sm dark:bg-red-950/30">
+            <div className="mb-2 flex items-center gap-2 text-sm font-bold text-red-700 dark:text-red-300">
+              🚨 Red alert — {redAlerts.length} customer{redAlerts.length === 1 ? "" : "s"} urgently waiting for your files
+            </div>
+            <ul className="flex flex-col divide-y divide-red-200/70 dark:divide-red-900/50">
+              {redAlerts.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 text-sm">
+                  <span className="rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                    {DELIVERABLE_TYPE_LABELS[r.type]}
+                  </span>
+                  <span className="font-semibold">{r.customerName}</span>
+                  <span className="text-muted-foreground">
+                    {[r.subjectName, r.topic].filter(Boolean).join(" · ") || "Custom order"}
+                  </span>
+                  <span className="text-xs text-red-700/80 dark:text-red-300/80">· due {r.deadline}</span>
+                  {r.redAlertNote && (
+                    <span className="w-full text-xs italic text-red-700 dark:text-red-300">🚨 {r.redAlertNote}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <a href="/my-work" className="mt-2 inline-block text-xs font-medium text-red-700 underline dark:text-red-300">
+              Go to My Work →
+            </a>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatCard label="Claimed" value={active.length} href="/my-work" icon={ClipboardList} tone="info" hint="In progress" />
