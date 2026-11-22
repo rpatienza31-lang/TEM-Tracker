@@ -1289,7 +1289,11 @@ export function ScheduleClient({
                     </th>
                     {columns.map((c) => {
                       const color = colorFor(c.id);
-                      const cell = byCol?.get(c.id) ?? [];
+                      // Red-alert items float to the top of the cell so they're
+                      // the first card seen for that day/editor.
+                      const cell = (byCol?.get(c.id) ?? [])
+                        .slice()
+                        .sort((a, b) => Number(b.redAlert) - Number(a.redAlert));
                       const isMe = c.id === currentUserId;
                       const availKey = `${c.id}|${date}`;
                       const avail = c.id === UNASSIGNED ? null : availByKey.get(availKey) ?? null;
