@@ -1,5 +1,5 @@
 import { requireRole } from "@/lib/auth";
-import { getPointsTable, getQuotaSize, getWipLimit } from "@/lib/settings";
+import { getCotPptGroup, getPointsTable, getQuotaSize, getWipLimit } from "@/lib/settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,7 +9,12 @@ import { updateSettingsAction } from "./actions";
 export default async function SettingsAdminPage() {
   await requireRole("owner");
 
-  const [quotaSize, wipLimit, points] = await Promise.all([getQuotaSize(), getWipLimit(), getPointsTable()]);
+  const [quotaSize, wipLimit, points, cotPptGroup] = await Promise.all([
+    getQuotaSize(),
+    getWipLimit(),
+    getPointsTable(),
+    getCotPptGroup(),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -42,6 +47,14 @@ export default async function SettingsAdminPage() {
             <Input id={`points_${key}`} name={`points_${key}`} type="number" step="0.01" min="0" defaultValue={points[key]} />
           </div>
         ))}
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="cotPptGroup">COT PPT — deliverables per point</Label>
+          <Input id="cotPptGroup" name="cotPptGroup" type="number" step="1" min="1" defaultValue={cotPptGroup} />
+          <p className="text-xs text-muted-foreground">
+            1 = each COT PPT earns its own points above. Set to 3 so every 3 COT PPTs total exactly 1 point
+            (awarded as 0.33 / 0.34 so each group of 3 sums to 1). Applies to newly created COT orders.
+          </p>
+        </div>
         <Button type="submit" className="w-fit">
           Save settings
         </Button>

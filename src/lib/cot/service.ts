@@ -1,10 +1,10 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { customOrders, customOrderItems } from "@/db/schema";
 import { awardPointsForCotItem, reverseCotItemPoints } from "@/lib/quota/cycles";
 import { computeDeadline, type OrderType } from "@/lib/cot/deadline";
-import { cotPointsFor, getPointsTable } from "@/lib/settings";
+import { cotPointsFor, cotPptGroupedAward, cotPptPerItem, getCotPptGroup, getPointsTable } from "@/lib/settings";
 
 // COT item statuses that haven't been credited yet, so re-pricing them is safe.
 const UNFINISHED_COT = ["available", "claimed", "in_review", "revision"] as const;
@@ -116,9 +116,10 @@ export async function createCotOrder(input: CreateCotOrderInput): Promise<CotRes
 
     // New orders default to "new" work; points come from the settings table.
     const points = await getPointsTable(tx);
+    const group = await getCotPptGroup(tx);
     await tx.insert(customOrderItems).values([
       { orderId: order.id, type: "COT_DLP", pointsValue: String(cotPointsFor(points, "COT_DLP", "new")) },
-      { orderId: order.id, type: "COT_PPT", pointsValue: String(cotPointsFor(points, "COT_PPT", "new")) },
+      { orderId: order.id, type: "COT_PPT", pointsValue: String(cotPptPerItem(points, group)) },
     ]);
 
     return order.id;
@@ -217,6 +218,7 @@ export async function updateCotOrderDetails(
   if (patch.workKind) {
     const kind = patch.workKind;
     const points = await getPointsTable();
+    const group = await getCotPptGroup();
     await db.transaction(async (tx) => {
       // DLP always exists — re-price it if it's still unfinished.
       await tx
@@ -248,13 +250,13 @@ export async function updateCotOrderDetails(
         await tx.insert(customOrderItems).values({
           orderId,
           type: "COT_PPT",
-          pointsValue: String(cotPointsFor(points, "COT_PPT", "new")),
+          pointsValue: String(cotPptPerItem(points, group)),
         });
       } else {
         // Keep the PPT, re-price it if unfinished.
         await tx
           .update(customOrderItems)
-          .set({ pointsValue: String(cotPointsFor(points, "COT_PPT", kind)), updatedAt: new Date() })
+          .set({ pointsValue: String(cotPptPerItem(points, group)), updatedAt: new Date() })
           .where(
             and(
               eq(customOrderItems.orderId, orderId),
@@ -347,7 +349,33 @@ export async function approveCotItem(itemId: string, actor: CotActor): Promise<C
     if (item.status !== "in_review") return { ok: false, message: "Only a submitted item can be approved." };
     if (!item.assigneeId) return { ok: false, message: "This item has no assignee." };
 
-    const points = Number(item.pointsValue);
+    // COT PPT grouping: when "N PPT = 1 point" is on (group ≥ 2), a grouped PPT
+    // is awarded by cumulative rounding over the editor's running count of
+    // approved grouped PPTs, so every `group` deliverables sum to exactly 1
+    // point (0.33 / 0.34 …). Only items CREATED as grouped (their stored nominal
+    // equals the grouped value) use this — older items keep their own stored
+    // value, so changing the setting never re-prices existing deliverables.
+    let points = Number(item.pointsValue);
+    if (item.type === "COT_PPT") {
+      const group = await getCotPptGroup(tx);
+      if (group >= 2) {
+        const groupedValue = cotPptPerItem(await getPointsTable(tx), group);
+        if (Math.abs(points - groupedValue) < 0.005) {
+          const [prior] = await tx
+            .select({ c: sql<number>`count(*)::int` })
+            .from(customOrderItems)
+            .where(
+              and(
+                eq(customOrderItems.assigneeId, item.assigneeId),
+                eq(customOrderItems.type, "COT_PPT"),
+                eq(customOrderItems.status, "approved"),
+                eq(customOrderItems.pointsValue, String(groupedValue)),
+              ),
+            );
+          points = cotPptGroupedAward(Number(prior?.c ?? 0), group);
+        }
+      }
+    }
     const cycleId = await awardPointsForCotItem(tx, item.assigneeId, points);
 
     await tx
