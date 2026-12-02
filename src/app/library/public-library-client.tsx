@@ -1,0 +1,152 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
+import type { PublicCotLesson } from "@/lib/cot/queries";
+
+const LESSON_FOR_ORDER = ["Demo", "Reclass", "RQA"];
+
+function lessonForClass(lf: string | null): string {
+  const v = (lf ?? "").toLowerCase();
+  if (v === "demo") return "bg-violet-100 text-violet-700";
+  if (v === "reclass") return "bg-sky-100 text-sky-700";
+  if (v === "rqa") return "bg-amber-100 text-amber-700";
+  return "bg-slate-100 text-slate-600";
+}
+
+type Group = { term: string; termSortKey: string; lessons: PublicCotLesson[] };
+
+export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] }) {
+  const [q, setQ] = useState("");
+  const [grade, setGrade] = useState<string>("all");
+
+  const grades = useMemo(
+    () => [...new Set(lessons.map((l) => l.grade).filter((g): g is number => g != null))].sort((a, b) => a - b),
+    [lessons],
+  );
+
+  const filtered = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    return lessons.filter((l) => {
+      if (grade !== "all" && String(l.grade) !== grade) return false;
+      if (!query) return true;
+      return [l.subjectName, l.topic, l.competency, l.indicator, l.grade ? `grade ${l.grade}` : ""]
+        .filter(Boolean)
+        .some((f) => String(f).toLowerCase().includes(query));
+    });
+  }, [lessons, q, grade]);
+
+  const groups = useMemo(() => {
+    const byTerm = new Map<string, Group>();
+    for (const l of filtered) {
+      const g = byTerm.get(l.termName) ?? { term: l.termName, termSortKey: l.termSortKey, lessons: [] };
+      g.lessons.push(l);
+      byTerm.set(l.termName, g);
+    }
+    const arr = [...byTerm.values()];
+    arr.sort((a, b) => a.termSortKey.localeCompare(b.termSortKey) || a.term.localeCompare(b.term));
+    for (const g of arr) {
+      g.lessons.sort(
+        (a, b) =>
+          (a.grade ?? 99) - (b.grade ?? 99) ||
+          (a.subjectName ?? "").localeCompare(b.subjectName ?? "") ||
+          (a.topic ?? "").localeCompare(b.topic ?? ""),
+      );
+    }
+    return arr;
+  }, [filtered]);
+
+  return (
+    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8">
+      <header className="text-center">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Available Lessons (COT)</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Teacher Eva &amp; Manuel Educational Services — ready-made lessons you can request.
+        </p>
+      </header>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search subject, topic, competency…"
+          className="h-10 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400"
+          aria-label="Search lessons"
+        />
+        <select
+          value={grade}
+          onChange={(e) => setGrade(e.target.value)}
+          className="h-10 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900"
+          aria-label="Filter by grade"
+        >
+          <option value="all">All grades</option>
+          {grades.map((g) => (
+            <option key={g} value={String(g)}>
+              Grade {g}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <p className="text-xs text-slate-500">
+        {filtered.length} lesson{filtered.length === 1 ? "" : "s"} available
+        {q && ` · filtered by “${q}”`}
+      </p>
+
+      {groups.length === 0 && (
+        <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">
+          No lessons match your search.
+        </p>
+      )}
+
+      <div className="flex flex-col gap-6">
+        {groups.map((g) => (
+          <section key={g.term} className="flex flex-col gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-teal-700">{g.term}</h2>
+            <div className="overflow-hidden rounded-xl border border-slate-200">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Grade</th>
+                    <th className="px-3 py-2 font-semibold">Subject</th>
+                    <th className="px-3 py-2 font-semibold">Topic / Competency</th>
+                    <th className="px-3 py-2 font-semibold">Type</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {g.lessons.map((l) => (
+                    <tr key={l.id} className="align-top">
+                      <td className="whitespace-nowrap px-3 py-2 font-medium text-slate-700">
+                        {l.grade != null ? `Grade ${l.grade}` : "—"}
+                      </td>
+                      <td className="px-3 py-2 text-slate-700">{l.subjectName ?? "—"}</td>
+                      <td className="px-3 py-2 text-slate-800">
+                        <div className="font-medium">{l.topic ?? l.competency ?? "—"}</div>
+                        {l.topic && l.competency && (
+                          <div className="text-xs text-slate-500">{l.competency}</div>
+                        )}
+                        {l.indicator && <div className="mt-0.5 text-xs text-slate-400">Indicator: {l.indicator}</div>}
+                      </td>
+                      <td className="px-3 py-2">
+                        {l.lessonFor && (
+                          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${lessonForClass(l.lessonFor)}`}>
+                            {l.lessonFor}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <footer className="mt-4 border-t border-slate-200 pt-4 text-center text-xs text-slate-400">
+        To request a lesson, contact Teacher Eva &amp; Manuel Educational Services. This list is for browsing only.
+      </footer>
+    </main>
+  );
+}

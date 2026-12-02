@@ -313,6 +313,38 @@ export async function getCompletedCotOrders(): Promise<CotOrderView[]> {
 /** A completed COT order tagged with the term its order date falls within. */
 export type CotLibraryOrder = CotOrderView & { termName: string; termSortKey: string };
 
+export type PublicCotLesson = {
+  id: string;
+  termName: string;
+  termSortKey: string;
+  grade: number | null;
+  subjectName: string | null;
+  topic: string | null;
+  competency: string | null;
+  indicator: string | null;
+  lessonFor: string | null;
+};
+
+/**
+ * The Available Library stripped to non-sensitive fields, for the PUBLIC
+ * shareable page — no customer names, payment, editors, notes, or files. Just
+ * the catalog of finished lessons teachers can browse.
+ */
+export async function getPublicCotLibrary(): Promise<PublicCotLesson[]> {
+  const orders = await getCotLibrary();
+  return orders.map((o) => ({
+    id: o.id,
+    termName: o.termName,
+    termSortKey: o.termSortKey,
+    grade: o.grade,
+    subjectName: o.subjectName,
+    topic: o.topic,
+    competency: o.competency,
+    indicator: o.indicator,
+    lessonFor: o.lessonFor,
+  }));
+}
+
 /**
  * Completed COT orders — the available library of finished topics/indicators.
  * Each order is tagged with the school term whose date range contains its

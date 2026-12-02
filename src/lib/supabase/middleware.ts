@@ -40,6 +40,8 @@ export async function updateSession(request: NextRequest) {
     request.nextUrl.pathname.startsWith("/auth") ||
     // The public COT order form clients fill in themselves (no account).
     request.nextUrl.pathname.startsWith("/order") ||
+    // The public, read-only Available Library of finished COT lessons.
+    request.nextUrl.pathname.startsWith("/library") ||
     // The COT intake webhook authenticates with its own shared secret and is
     // called server-to-server (no user session), so it must not be gated.
     request.nextUrl.pathname.startsWith("/api/cot/intake");
