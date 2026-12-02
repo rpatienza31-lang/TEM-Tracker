@@ -1,10 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import type { PublicCotLesson } from "@/lib/cot/queries";
-
-const LESSON_FOR_ORDER = ["Demo", "Reclass", "RQA"];
 
 function lessonForClass(lf: string | null): string {
   const v = (lf ?? "").toLowerCase();
@@ -17,24 +16,58 @@ function lessonForClass(lf: string | null): string {
 type Group = { term: string; termSortKey: string; lessons: PublicCotLesson[] };
 
 export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] }) {
-  const [q, setQ] = useState("");
-  const [grade, setGrade] = useState<string>("all");
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+
+  // All filters live in the URL, so any view can be shared as a link.
+  const term = params.get("term") ?? "all";
+  const grade = params.get("grade") ?? "all";
+  const subject = params.get("subject") ?? "all";
+  const q = params.get("q") ?? "";
+
+  function setParam(key: string, value: string) {
+    const next = new URLSearchParams(params.toString());
+    if (!value || value === "all") next.delete(key);
+    else next.set(key, value);
+    router.replace(next.toString() ? `${pathname}?${next.toString()}` : pathname, { scroll: false });
+  }
+
+  // Option lists. Terms are ordered by their sort key; grades numeric; subjects
+  // alphabetical. The subject list reflects the chosen term/grade so it stays
+  // relevant.
+  const terms = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const l of lessons) if (!m.has(l.termName)) m.set(l.termName, l.termSortKey);
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0])).map(([t]) => t);
+  }, [lessons]);
 
   const grades = useMemo(
     () => [...new Set(lessons.map((l) => l.grade).filter((g): g is number => g != null))].sort((a, b) => a - b),
     [lessons],
   );
 
+  const subjects = useMemo(() => {
+    const pool = lessons.filter(
+      (l) => (term === "all" || l.termName === term) && (grade === "all" || String(l.grade) === grade),
+    );
+    return [...new Set(pool.map((l) => l.subjectName).filter((s): s is string => !!s))].sort((a, b) =>
+      a.localeCompare(b),
+    );
+  }, [lessons, term, grade]);
+
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     return lessons.filter((l) => {
+      if (term !== "all" && l.termName !== term) return false;
       if (grade !== "all" && String(l.grade) !== grade) return false;
+      if (subject !== "all" && l.subjectName !== subject) return false;
       if (!query) return true;
       return [l.subjectName, l.topic, l.competency, l.indicator, l.grade ? `grade ${l.grade}` : ""]
         .filter(Boolean)
         .some((f) => String(f).toLowerCase().includes(query));
     });
-  }, [lessons, q, grade]);
+  }, [lessons, term, grade, subject, q]);
 
   const groups = useMemo(() => {
     const byTerm = new Map<string, Group>();
@@ -56,6 +89,10 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
     return arr;
   }, [filtered]);
 
+  const anyFilter = term !== "all" || grade !== "all" || subject !== "all" || q.trim() !== "";
+
+  const selectClass = "h-10 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900";
+
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8">
       <header className="text-center">
@@ -65,38 +102,59 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
         </p>
       </header>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2">
         <input
           type="search"
           value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search subject, topic, competency…"
-          className="h-10 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400"
+          onChange={(e) => setParam("q", e.target.value)}
+          placeholder="Search topic, competency…"
+          className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400"
           aria-label="Search lessons"
         />
-        <select
-          value={grade}
-          onChange={(e) => setGrade(e.target.value)}
-          className="h-10 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900"
-          aria-label="Filter by grade"
-        >
-          <option value="all">All grades</option>
-          {grades.map((g) => (
-            <option key={g} value={String(g)}>
-              Grade {g}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <select value={term} onChange={(e) => setParam("term", e.target.value)} className={selectClass} aria-label="Filter by term">
+            <option value="all">All terms</option>
+            {terms.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+          <select value={grade} onChange={(e) => setParam("grade", e.target.value)} className={selectClass} aria-label="Filter by grade">
+            <option value="all">All grades</option>
+            {grades.map((g) => (
+              <option key={g} value={String(g)}>
+                Grade {g}
+              </option>
+            ))}
+          </select>
+          <select value={subject} onChange={(e) => setParam("subject", e.target.value)} className={selectClass} aria-label="Filter by subject">
+            <option value="all">All subjects</option>
+            {subjects.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+          {anyFilter && (
+            <button
+              type="button"
+              onClick={() => router.replace(pathname, { scroll: false })}
+              className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-600 hover:bg-slate-50"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
       </div>
 
       <p className="text-xs text-slate-500">
         {filtered.length} lesson{filtered.length === 1 ? "" : "s"} available
-        {q && ` · filtered by “${q}”`}
       </p>
 
       {groups.length === 0 && (
         <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">
-          No lessons match your search.
+          No lessons match your filters.
         </p>
       )}
 
@@ -123,9 +181,7 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
                       <td className="px-3 py-2 text-slate-700">{l.subjectName ?? "—"}</td>
                       <td className="px-3 py-2 text-slate-800">
                         <div className="font-medium">{l.topic ?? l.competency ?? "—"}</div>
-                        {l.topic && l.competency && (
-                          <div className="text-xs text-slate-500">{l.competency}</div>
-                        )}
+                        {l.topic && l.competency && <div className="text-xs text-slate-500">{l.competency}</div>}
                         {l.indicator && <div className="mt-0.5 text-xs text-slate-400">Indicator: {l.indicator}</div>}
                       </td>
                       <td className="px-3 py-2">

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { getPublicCotLibrary } from "@/lib/cot/queries";
@@ -15,7 +16,9 @@ export default async function PublicLibraryPage() {
   const lessons = await getPublicCotLibrary();
   return (
     <div className="min-h-full bg-white">
-      <PublicLibraryClient lessons={lessons} />
+      <Suspense>
+        <PublicLibraryClient lessons={lessons} />
+      </Suspense>
     </div>
   );
 }
