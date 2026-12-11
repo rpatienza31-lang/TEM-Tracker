@@ -20,12 +20,33 @@ function parseWeek(notes: string | null): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/**
+ * Collapses the many free-text spellings of a subject into one key, so the
+ * filter shows real subjects instead of 30+ near-duplicates: strips a trailing
+ * grade number ("AP 4", "AP4" → "AP"), removes spacing/punctuation and ignores
+ * case ("Aral Math" = "AralMath"). Empty string for a blank subject.
+ */
+function normSubjectKey(s: string | null): string {
+  if (!s) return "";
+  return s
+    .toUpperCase()
+    .replace(/\s*\d+\s*$/, "") // drop a trailing grade number
+    .replace(/[^A-Z0-9]/g, "") // ignore spaces & punctuation
+    .trim();
+}
+
+/** A clean, human display for a raw subject: trimmed, trailing grade number removed. */
+function cleanSubjectDisplay(s: string): string {
+  return s.replace(/\s*\d+\s*$/, "").replace(/\s+/g, " ").trim() || s.trim();
+}
+
 type PivotRow = {
   key: string;
   termName: string;
   termSortKey: string;
   grade: number | null;
   subjectName: string | null;
+  subjectKey: string;
   topic: string | null;
   competency: string | null;
   week: number | null;
@@ -54,9 +75,33 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
     () => [...new Set(orders.map((o) => o.grade).filter((g): g is number => g != null))].sort((a, b) => a - b),
     [orders],
   );
+  // Consolidated subjects: one entry per normalized key, labelled with the most
+  // common clean spelling. { key, label } drives the filter dropdown.
+  const subjectLabelByKey = useMemo(() => {
+    const counts = new Map<string, Map<string, number>>();
+    for (const o of orders) {
+      const raw = o.subjectName?.trim();
+      if (!raw) continue;
+      const key = normSubjectKey(raw);
+      if (!key) continue;
+      const display = cleanSubjectDisplay(raw);
+      const m = counts.get(key) ?? new Map<string, number>();
+      m.set(display, (m.get(display) ?? 0) + 1);
+      counts.set(key, m);
+    }
+    const label = new Map<string, string>();
+    for (const [key, m] of counts) {
+      // Most common clean spelling, tie-break by shortest then alphabetical.
+      const best = [...m.entries()].sort(
+        (a, b) => b[1] - a[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]),
+      )[0][0];
+      label.set(key, best);
+    }
+    return label;
+  }, [orders]);
   const subjectOptions = useMemo(
-    () => [...new Set(orders.map((o) => o.subjectName).filter((s): s is string => !!s))].sort((a, b) => a.localeCompare(b)),
-    [orders],
+    () => [...subjectLabelByKey.entries()].sort((a, b) => a[1].localeCompare(b[1])),
+    [subjectLabelByKey],
   );
   const indicatorOptions = useMemo(
     () => [...new Set(orders.map((o) => o.indicator).filter((i): i is string => !!i))].sort((a, b) => a.localeCompare(b)),
@@ -77,7 +122,9 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
   const rows = useMemo<PivotRow[]>(() => {
     const map = new Map<string, PivotRow>();
     for (const o of orders) {
-      const key = [o.termName, o.grade, o.subjectName, o.topic, o.competency].join("||");
+      // Group by the NORMALIZED subject so "AP", "AP4", "AP 4" fold into one row.
+      const subjKey = normSubjectKey(o.subjectName);
+      const key = [o.termName, o.grade, subjKey, o.topic, o.competency].join("||");
       let row = map.get(key);
       if (!row) {
         row = {
@@ -85,7 +132,8 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
           termName: o.termName,
           termSortKey: o.termSortKey,
           grade: o.grade,
-          subjectName: o.subjectName,
+          subjectName: subjKey ? subjectLabelByKey.get(subjKey) ?? o.subjectName : o.subjectName,
+          subjectKey: subjKey,
           topic: o.topic,
           competency: o.competency,
           week: parseWeek(o.notes),
@@ -110,7 +158,7 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
         (a.subjectName ?? "").localeCompare(b.subjectName ?? "") ||
         (a.topic ?? "").localeCompare(b.topic ?? ""),
     );
-  }, [orders]);
+  }, [orders, subjectLabelByKey]);
 
   // Columns to show: all, or just the one picked in the Lesson-For filter.
   const columns = lessonFor ? [lessonFor] : allLessonForCols;
@@ -120,7 +168,7 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
     return rows.filter((r) => {
       if (term && r.termName !== term) return false;
       if (grade && r.grade !== Number(grade)) return false;
-      if (subject && r.subjectName !== subject) return false;
+      if (subject && r.subjectKey !== subject) return false;
       if (indicator && !columns.some((c) => r.cells.get(c)?.indicators.has(indicator))) return false;
       if (lessonFor && !r.cells.has(lessonFor)) return false;
       if (terms.length) {
@@ -191,9 +239,9 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
             ))}
           </FilterSelect>
           <FilterSelect value={subject} onChange={setSubject} allLabel="All subjects">
-            {subjectOptions.map((s) => (
-              <option key={s} value={s}>
-                {s}
+            {subjectOptions.map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
               </option>
             ))}
           </FilterSelect>

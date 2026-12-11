@@ -5,6 +5,19 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import type { PublicCotLesson } from "@/lib/cot/queries";
 
+/** Folds "AP", "AP4", "AP 4" (and spacing/case variants) into one subject key. */
+function normSubjectKey(s: string | null): string {
+  if (!s) return "";
+  return s
+    .toUpperCase()
+    .replace(/\s*\d+\s*$/, "")
+    .replace(/[^A-Z0-9]/g, "")
+    .trim();
+}
+function cleanSubjectDisplay(s: string): string {
+  return s.replace(/\s*\d+\s*$/, "").replace(/\s+/g, " ").trim() || s.trim();
+}
+
 function lessonForClass(lf: string | null): string {
   const v = (lf ?? "").toLowerCase();
   if (v === "demo") return "bg-violet-100 text-violet-700";
@@ -47,13 +60,31 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
     [lessons],
   );
 
+  // Consolidated subjects (normalized key → clean label), scoped to the chosen
+  // term/grade so the list stays relevant.
   const subjects = useMemo(() => {
     const pool = lessons.filter(
       (l) => (term === "all" || l.termName === term) && (grade === "all" || String(l.grade) === grade),
     );
-    return [...new Set(pool.map((l) => l.subjectName).filter((s): s is string => !!s))].sort((a, b) =>
-      a.localeCompare(b),
-    );
+    const counts = new Map<string, Map<string, number>>();
+    for (const l of pool) {
+      const raw = l.subjectName?.trim();
+      if (!raw) continue;
+      const key = normSubjectKey(raw);
+      if (!key) continue;
+      const display = cleanSubjectDisplay(raw);
+      const m = counts.get(key) ?? new Map<string, number>();
+      m.set(display, (m.get(display) ?? 0) + 1);
+      counts.set(key, m);
+    }
+    return [...counts.entries()]
+      .map(([key, m]) => {
+        const label = [...m.entries()].sort(
+          (a, b) => b[1] - a[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]),
+        )[0][0];
+        return { key, label };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label));
   }, [lessons, term, grade]);
 
   const filtered = useMemo(() => {
@@ -61,7 +92,7 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
     return lessons.filter((l) => {
       if (term !== "all" && l.termName !== term) return false;
       if (grade !== "all" && String(l.grade) !== grade) return false;
-      if (subject !== "all" && l.subjectName !== subject) return false;
+      if (subject !== "all" && normSubjectKey(l.subjectName) !== subject) return false;
       if (!query) return true;
       return [l.subjectName, l.topic, l.competency, l.indicator, l.grade ? `grade ${l.grade}` : ""]
         .filter(Boolean)
@@ -131,8 +162,8 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
           <select value={subject} onChange={(e) => setParam("subject", e.target.value)} className={selectClass} aria-label="Filter by subject">
             <option value="all">All subjects</option>
             {subjects.map((s) => (
-              <option key={s} value={s}>
-                {s}
+              <option key={s.key} value={s.key}>
+                {s.label}
               </option>
             ))}
           </select>
