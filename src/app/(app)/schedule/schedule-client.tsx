@@ -18,8 +18,10 @@ import {
 } from "@/lib/work-items/actions";
 import type { AvailabilityKind, BackjobEntry, ScheduleEntry, ScheduleTask, TaskPriority, StaffAvailability } from "@/lib/work-items/queries";
 import { requestCotRevisionAction } from "@/app/(app)/cot/actions";
+import type { InsetEntry } from "@/lib/inset/queries";
 import { cn } from "@/lib/utils";
 import { AvailabilityDialog } from "./availability-dialog";
+import { AddInsetInline, InsetCard } from "./inset-card";
 
 type ScheduleItem = ScheduleEntry;
 type Option = { id: string; name: string };
@@ -692,6 +694,7 @@ export function ScheduleClient({
   currentUserRole,
   tasks,
   backjobs,
+  insets,
 }: {
   items: ScheduleItem[];
   availability: StaffAvailability[];
@@ -707,6 +710,7 @@ export function ScheduleClient({
   currentUserRole: string;
   tasks: ScheduleTask[];
   backjobs: BackjobEntry[];
+  insets: InsetEntry[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -892,6 +896,25 @@ export function ScheduleClient({
   // Who can see the "Who changed this?" history — owner, admin, and editors.
   const canSeeHistory = ["owner", "admin", "editor"].includes(currentUserRole);
 
+  // date -> editorId -> INSET tasks
+  const insetGrid = useMemo(() => {
+    const m = new Map<string, Map<string, InsetEntry[]>>();
+    for (const it of insets) {
+      const byUser = m.get(it.scheduledFor) ?? new Map<string, InsetEntry[]>();
+      const list = byUser.get(it.assigneeId) ?? [];
+      list.push(it);
+      byUser.set(it.assigneeId, list);
+      m.set(it.scheduledFor, byUser);
+    }
+    return m;
+  }, [insets]);
+  // Potential points from INSET per editor over the window, added to the header.
+  const insetPointsByUser = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of insets) m.set(it.assigneeId, Math.round(((m.get(it.assigneeId) ?? 0) + it.points) * 100) / 100);
+    return m;
+  }, [insets]);
+
   // Columns: staff with work or a day-off marker in the window (or every active
   // staffer when "Show all staff" is on, so anyone can be marked off), plus an
   // Unassigned bucket when needed. The current user's own column sorts first.
@@ -911,6 +934,8 @@ export function ScheduleClient({
     // Show a column for anyone with a checklist task, and always show the
     // current admin's own column so they can add tasks even without work.
     for (const t of tasks) present.add(t.userId);
+    // Show a column for anyone with an INSET scheduled in the window.
+    for (const ins of insets) present.add(ins.assigneeId);
     if (isAdmin) present.add(currentUserId);
     // Picked staff always get a column (even with no work in the window).
     for (const id of staffFilter) if (id !== UNASSIGNED) present.add(id);
@@ -929,7 +954,7 @@ export function ScheduleClient({
     // those columns (Unassigned included only if explicitly picked).
     if (staffFilter.size > 0) return cols.filter((c) => staffFilter.has(c.id));
     return cols;
-  }, [items, filteredItems, availability, allStaff, showAllStaff, currentUserId, tasks, isAdmin, staffFilter]);
+  }, [items, filteredItems, availability, allStaff, showAllStaff, currentUserId, tasks, isAdmin, staffFilter, insets]);
 
   // date -> column -> items
   const grid = useMemo(() => {
@@ -1246,11 +1271,15 @@ export function ScheduleClient({
                           </div>
                           <div className="text-[11px] text-muted-foreground">
                             {perColumnCount.get(c.id) ?? 0} item{(perColumnCount.get(c.id) ?? 0) === 1 ? "" : "s"}
-                            {(perColumnPoints.get(c.id) ?? 0) > 0 && (
-                              <span className="ml-1 font-semibold text-foreground">
-                                · {fmtPts(perColumnPoints.get(c.id) ?? 0)} pts
-                              </span>
-                            )}
+                            {(() => {
+                              const totalPts =
+                                Math.round(
+                                  ((perColumnPoints.get(c.id) ?? 0) + (insetPointsByUser.get(c.id) ?? 0)) * 100,
+                                ) / 100;
+                              return totalPts > 0 ? (
+                                <span className="ml-1 font-semibold text-foreground">· {fmtPts(totalPts)} pts</span>
+                              ) : null;
+                            })()}
                           </div>
                         </div>
                       </div>
@@ -1308,6 +1337,9 @@ export function ScheduleClient({
                       // staffer's column (assign a task to that person).
                       const canAddTask =
                         c.id !== UNASSIGNED && (currentUserRole === "owner" || (isMe && isAdmin));
+                      const cellInsets = c.id === UNASSIGNED ? [] : insetGrid.get(date)?.get(c.id) ?? [];
+                      // Admins can add an INSET to any editor's column.
+                      const canAddInset = c.id !== UNASSIGNED && isAdmin;
                       return (
                         <td
                           key={c.id}
@@ -1330,15 +1362,20 @@ export function ScheduleClient({
                               pending={pending && busyId === availKey}
                             />
                           )}
-                          {cell.length === 0 && cellTasks.length === 0 && !canAddTask ? (
+                          {cell.length === 0 && cellTasks.length === 0 && cellInsets.length === 0 && !canAddTask && !canAddInset ? (
                             <div className="min-h-[1.5rem]" />
                           ) : (
                             <div className="flex flex-col gap-2">
                               {/* Potential points this editor could earn from
-                                  everything assigned on this day. */}
-                              {cell.length > 0 &&
+                                  everything assigned on this day (incl. INSET). */}
+                              {(cell.length > 0 || cellInsets.length > 0) &&
                                 (() => {
-                                  const cellPoints = Math.round(cell.reduce((s, it) => s + it.points, 0) * 100) / 100;
+                                  const cellPoints =
+                                    Math.round(
+                                      (cell.reduce((s, it) => s + it.points, 0) +
+                                        cellInsets.reduce((s, it) => s + it.points, 0)) *
+                                        100,
+                                    ) / 100;
                                   return cellPoints > 0 ? (
                                     <div
                                       className="flex items-center justify-between rounded-md border border-dashed px-1.5 py-0.5 text-[11px] font-semibold"
@@ -1347,11 +1384,17 @@ export function ScheduleClient({
                                     >
                                       <span>⭐ {fmtPts(cellPoints)} pts</span>
                                       <span className="font-normal text-muted-foreground">
-                                        {cell.length} item{cell.length === 1 ? "" : "s"}
+                                        {cell.length + cellInsets.length} item
+                                        {cell.length + cellInsets.length === 1 ? "" : "s"}
                                       </span>
                                     </div>
                                   ) : null;
                                 })()}
+                              {/* INSET cards float to the top of the editor's day. */}
+                              {cellInsets.map((ins) => (
+                                <InsetCard key={ins.id} inset={ins} isAdmin={isAdmin} currentUserId={currentUserId} />
+                              ))}
+                              {canAddInset && <AddInsetInline date={date} editorId={c.id} />}
                               {cell.map((it) => (
                                 <ScheduleCard
                                   key={it.id}

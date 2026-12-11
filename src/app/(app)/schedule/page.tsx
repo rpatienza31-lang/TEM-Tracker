@@ -5,6 +5,7 @@ import { requireEditorialUser } from "@/lib/auth";
 import { db } from "@/db/client";
 import { terms, users } from "@/db/schema";
 import { getScheduleBackjobs, getScheduleItems, getScheduleTasks, getStaffAvailability } from "@/lib/work-items/queries";
+import { getScheduleInsets } from "@/lib/inset/queries";
 import { ScheduleClient } from "./schedule-client";
 
 type SearchParams = Record<string, string | undefined>;
@@ -32,7 +33,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const from = sp.from && /^\d{4}-\d{2}-\d{2}$/.test(sp.from) ? sp.from : today;
   const to = addDays(from, days - 1);
 
-  const [items, availability, staffRows, tasks, backjobs] = await Promise.all([
+  const [items, availability, staffRows, tasks, backjobs, insets] = await Promise.all([
     getScheduleItems(from, to, { termId, today }),
     getStaffAvailability(from, to),
     db
@@ -42,6 +43,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       .orderBy(asc(users.fullName)),
     getScheduleTasks(from, to),
     getScheduleBackjobs(),
+    getScheduleInsets(from, to),
   ]);
 
   const dates: string[] = [];
@@ -63,6 +65,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       currentUserRole={user.role}
       tasks={tasks}
       backjobs={backjobs}
+      insets={insets}
     />
   );
 }

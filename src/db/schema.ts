@@ -209,6 +209,38 @@ export const scheduleEvents = pgTable(
   (t) => [index("schedule_events_item_idx").on(t.itemId, t.createdAt)],
 );
 
+/**
+ * A customized INSET task an admin places on an editor's Project Schedule day:
+ * a client name, custom point value, instructions and reference files. The
+ * editor submits their finished file for review; on approval the points are
+ * credited to the editor's quota (via a point adjustment noted "INSET: …").
+ */
+export const insetItems = pgTable(
+  "inset_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    assigneeId: uuid("assignee_id")
+      .notNull()
+      .references(() => users.id),
+    clientName: text("client_name").notNull(),
+    points: numeric("points", { precision: 6, scale: 2 }).notNull(),
+    notes: text("notes"),
+    // Reference files / links the admin attaches as instructions (free text).
+    instructionFileUrl: text("instruction_file_url"),
+    scheduledFor: date("scheduled_for").notNull(),
+    // 'pending' → 'in_review' → 'approved'; 'revision' when sent back.
+    status: text("status").notNull().default("pending"),
+    submittedFileUrl: text("submitted_file_url"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    pointsAwarded: numeric("points_awarded", { precision: 6, scale: 2 }),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("inset_items_assignee_idx").on(t.assigneeId, t.scheduledFor)],
+);
+
 export const quotaCycles = pgTable(
   "quota_cycles",
   {
