@@ -4,19 +4,7 @@ import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import type { PublicCotLesson } from "@/lib/cot/queries";
-
-/** Folds "AP", "AP4", "AP 4" (and spacing/case variants) into one subject key. */
-function normSubjectKey(s: string | null): string {
-  if (!s) return "";
-  return s
-    .toUpperCase()
-    .replace(/\s*\d+\s*$/, "")
-    .replace(/[^A-Z0-9]/g, "")
-    .trim();
-}
-function cleanSubjectDisplay(s: string): string {
-  return s.replace(/\s*\d+\s*$/, "").replace(/\s+/g, " ").trim() || s.trim();
-}
+import { buildSubjectClusters } from "@/lib/cot/subjects";
 
 function lessonForClass(lf: string | null): string {
   const v = (lf ?? "").toLowerCase();
@@ -60,45 +48,31 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
     [lessons],
   );
 
-  // Consolidated subjects (normalized key → clean label), scoped to the chosen
-  // term/grade so the list stays relevant.
+  // Fuzzy-cluster free-text subjects/typos into one subject each.
+  const subjectClusters = useMemo(() => buildSubjectClusters(lessons.map((l) => l.subjectName)), [lessons]);
+  // The clustered subjects present in the chosen term/grade, so the list stays relevant.
   const subjects = useMemo(() => {
     const pool = lessons.filter(
       (l) => (term === "all" || l.termName === term) && (grade === "all" || String(l.grade) === grade),
     );
-    const counts = new Map<string, Map<string, number>>();
-    for (const l of pool) {
-      const raw = l.subjectName?.trim();
-      if (!raw) continue;
-      const key = normSubjectKey(raw);
-      if (!key) continue;
-      const display = cleanSubjectDisplay(raw);
-      const m = counts.get(key) ?? new Map<string, number>();
-      m.set(display, (m.get(display) ?? 0) + 1);
-      counts.set(key, m);
-    }
-    return [...counts.entries()]
-      .map(([key, m]) => {
-        const label = [...m.entries()].sort(
-          (a, b) => b[1] - a[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]),
-        )[0][0];
-        return { key, label };
-      })
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [lessons, term, grade]);
+    const present = new Set(
+      pool.map((l) => subjectClusters.keyOf.get((l.subjectName ?? "").trim())).filter((k): k is string => !!k),
+    );
+    return subjectClusters.options.filter((o) => present.has(o.key));
+  }, [lessons, term, grade, subjectClusters]);
 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     return lessons.filter((l) => {
       if (term !== "all" && l.termName !== term) return false;
       if (grade !== "all" && String(l.grade) !== grade) return false;
-      if (subject !== "all" && normSubjectKey(l.subjectName) !== subject) return false;
+      if (subject !== "all" && subjectClusters.keyOf.get((l.subjectName ?? "").trim()) !== subject) return false;
       if (!query) return true;
       return [l.subjectName, l.topic, l.competency, l.indicator, l.grade ? `grade ${l.grade}` : ""]
         .filter(Boolean)
         .some((f) => String(f).toLowerCase().includes(query));
     });
-  }, [lessons, term, grade, subject, q]);
+  }, [lessons, term, grade, subject, q, subjectClusters]);
 
   const groups = useMemo(() => {
     const byTerm = new Map<string, Group>();
