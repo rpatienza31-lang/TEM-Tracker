@@ -10,6 +10,7 @@ export type PayslipData = {
   quota?: { points: number; perSubjectRate: number; amount: number };
   hourly?: { hours: number; rate: number; amount: number };
   daily?: { days: number; rate: number; amount: number };
+  dailyBudget?: { points: number; rate: number; amount: number };
   gross: number;
   cashAdvance: number;
   cashAdvanceNote?: string | null;
@@ -114,6 +115,15 @@ export function renderPayslipHtml(d: PayslipData): string {
   }
   if (d.daily && d.daily.amount > 0) {
     earnings.push(earningRow("Daily attendance", `${d.daily.days} day(s) × ${peso.format(d.daily.rate)}`, d.daily.amount));
+  }
+  if (d.dailyBudget && d.dailyBudget.amount > 0) {
+    earnings.push(
+      earningRow(
+        "Daily budget",
+        `${d.dailyBudget.points} point(s) × ${peso.format(d.dailyBudget.rate)}`,
+        d.dailyBudget.amount,
+      ),
+    );
   }
   if (earnings.length === 0) {
     earnings.push(

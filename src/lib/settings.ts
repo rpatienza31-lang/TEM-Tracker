@@ -40,6 +40,12 @@ export async function getCotPptGroup(reader: Reader = db): Promise<number> {
   return Number.isInteger(n) && n >= 1 ? n : 1;
 }
 
+/** Peso value of one point for the daily budget allowance (default 33.33). */
+export async function getDailyBudgetRate(reader: Reader = db): Promise<number> {
+  const [row] = await reader.select().from(settings).where(eq(settings.key, "daily_budget_rate")).limit(1);
+  return typeof row?.value === "number" && row.value >= 0 ? row.value : 33.33;
+}
+
 // Either the connection pool or an open transaction. Callers running inside a
 // db.transaction() MUST pass their `tx`; issuing a pool query from within a
 // transaction deadlocks when the pool is capped at one connection.

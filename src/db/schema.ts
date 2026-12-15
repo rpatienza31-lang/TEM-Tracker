@@ -53,6 +53,9 @@ export const users = pgTable("users", {
   // What the current cash advance is for (e.g. "Loan Nov 5", "Uniform"), so the
   // owner remembers it and it can print on the payslip. Owner-only.
   cashAdvanceNote: text("cash_advance_note"),
+  // Owner override of the point count used for the point-funded daily budget.
+  // Null = use the auto count (approved points in the period, from Dec 12).
+  dailyBudgetPoints: numeric("daily_budget_points", { precision: 8, scale: 2 }),
   // Owner reconciliation baseline added to the derived cycle number, so an
   // editor can be set to the cycle they are really on without touching history.
   cycleOffset: integer("cycle_offset").notNull().default(0),

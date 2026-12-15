@@ -6,6 +6,7 @@ import { getProductivityStats } from "@/lib/quota/productivity";
 import { getQuotaSize } from "@/lib/settings";
 import { getPaymentsForPeriod } from "@/lib/payroll/payments";
 import { getDailyStaffForPeriod, type DailyStaffRow } from "@/lib/payroll/daily";
+import { computeDailyBudget } from "@/lib/payroll/daily-budget";
 import { getApprovedHoursForPeriod } from "@/lib/time-logs/queries";
 
 export type QuotaPayrollRow = {
@@ -72,6 +73,11 @@ export type PayslipRow = {
   // Points held back to the next cycle because this payout is capped to one
   // full cycle (0 when under quota). Purely informational for the summary.
   quotaCarried: number;
+  // Point-funded daily budget allowance (points earned from Dec 12 × rate),
+  // added on top of pay and shown on the payslip.
+  dailyBudget: number;
+  dailyBudgetPoints: number;
+  dailyBudgetRate: number;
   gross: number;
   cashAdvance: number;
   cashAdvanceNote: string | null;
@@ -96,7 +102,8 @@ export type PayrollReport = {
  * reconcile. Hourly totals only ever include approved time logs.
  */
 export async function getPayrollReport(from: string, to: string): Promise<PayrollReport> {
-  const [productivity, quotaSize, hourlyPayments, approvedHours, hourlyStaff, rateRows, dailyRows] = await Promise.all([
+  const [productivity, quotaSize, hourlyPayments, approvedHours, hourlyStaff, rateRows, dailyRows, dailyBudget] =
+    await Promise.all([
     // Cumulative points as of the period end; the unpaid balance (points −
     // lifetime paid) is what's owed, matching the dashboard.
     getProductivityStats({ to }),
@@ -122,6 +129,8 @@ export async function getPayrollReport(from: string, to: string): Promise<Payrol
       .from(users),
     // Fixed-daily staff (time-only): unpaid days × daily rate for the period.
     getDailyStaffForPeriod(from, to),
+    // Point-funded daily budget allowance (points from Dec 12 × rate).
+    computeDailyBudget(from, to),
   ]);
 
   const hourlyRateByUser = new Map(rateRows.map((r) => [r.id, Number(r.hourlyRate)]));
@@ -230,11 +239,14 @@ export async function getPayrollReport(from: string, to: string): Promise<Payrol
   }
   const payslipUserIds = new Set<string>([...bySalary.keys()]);
   for (const [id, ca] of cashAdvanceByUser) if (ca > 0) payslipUserIds.add(id);
+  for (const [id, b] of dailyBudget.byUser) if (b.amount > 0) payslipUserIds.add(id);
 
   const payslips: PayslipRow[] = [...payslipUserIds]
     .map((userId) => {
       const e = bySalary.get(userId) ?? empty();
-      const gross = e.quota + e.hourly + e.daily;
+      const budget = dailyBudget.byUser.get(userId);
+      const budgetAmount = budget?.amount ?? 0;
+      const gross = e.quota + e.hourly + e.daily + budgetAmount;
       const cashAdvance = cashAdvanceByUser.get(userId) ?? 0;
       return {
         userId,
@@ -244,13 +256,16 @@ export async function getPayrollReport(from: string, to: string): Promise<Payrol
         hourlySalary: e.hourly,
         dailySalary: e.daily,
         quotaCarried: round2(e.quotaCarried),
+        dailyBudget: budgetAmount,
+        dailyBudgetPoints: budget?.points ?? 0,
+        dailyBudgetRate: dailyBudget.rate,
         gross,
         cashAdvance,
         cashAdvanceNote: cashAdvanceNoteByUser.get(userId) ?? null,
         net: gross - cashAdvance,
       };
     })
-    .filter((p) => p.gross > 0 || p.quotaSalaryFull > 0 || p.cashAdvance > 0)
+    .filter((p) => p.gross > 0 || p.quotaSalaryFull > 0 || p.cashAdvance > 0 || p.dailyBudget > 0)
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
 
   const totalNet = payslips.reduce((sum, p) => sum + p.net, 0);

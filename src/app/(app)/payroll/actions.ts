@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 
 import { requireRole } from "@/lib/auth";
 import { db } from "@/db/client";
-import { payrollPayments, users } from "@/db/schema";
+import { payrollPayments, settings, users } from "@/db/schema";
 import { getPayrollReport } from "@/lib/payroll/report";
 import { renderPayslipHtml } from "@/lib/payroll/payslip-html";
 import { recordPointAdjustment } from "@/lib/quota/adjustments";
@@ -21,6 +21,39 @@ import { updateTimeLogTimes } from "@/lib/time-logs/mutations";
 import { sendMail } from "@/lib/email/mailer";
 
 export type SetRateState = { status: "idle" | "ok" | "error"; message?: string };
+
+/**
+ * Owner overrides (or clears) the point count used for a staffer's daily budget.
+ * Pass null to go back to the auto count (approved points in the period).
+ */
+export async function setDailyBudgetPointsAction(
+  userId: string,
+  points: number | null,
+): Promise<{ ok: boolean; message?: string }> {
+  await requireRole("owner");
+  if (!userId) return { ok: false, message: "Missing staff id." };
+  if (points != null && (!Number.isFinite(points) || points < 0)) {
+    return { ok: false, message: "Enter a valid point count (0 or more)." };
+  }
+  await db
+    .update(users)
+    .set({ dailyBudgetPoints: points == null ? null : points.toFixed(2) })
+    .where(eq(users.id, userId));
+  revalidatePath("/payroll");
+  return { ok: true };
+}
+
+/** Owner sets the peso value of one point for the daily budget (default 33.33). */
+export async function setDailyBudgetRateAction(rate: number): Promise<{ ok: boolean; message?: string }> {
+  await requireRole("owner");
+  if (!Number.isFinite(rate) || rate < 0) return { ok: false, message: "Enter a valid rate (0 or more)." };
+  await db
+    .insert(settings)
+    .values({ key: "daily_budget_rate", value: rate })
+    .onConflictDoUpdate({ target: settings.key, set: { value: rate } });
+  revalidatePath("/payroll");
+  return { ok: true };
+}
 
 /** Emails an employee their payslip for the given period (owner only). */
 export async function emailPayslipAction(
@@ -64,7 +97,8 @@ export async function emailPayslipAction(
   const quotaAmount = includeQuota ? (payAllQuota ? slip.quotaSalaryFull : slip.quotaSalary) : 0;
   const hourlyAmount = includeHourly ? slip.hourlySalary : 0;
   const dailyAmount = slip.dailySalary;
-  const gross = quotaAmount + hourlyAmount + dailyAmount;
+  const budgetAmount = slip.dailyBudget;
+  const gross = quotaAmount + hourlyAmount + dailyAmount + budgetAmount;
   const net = gross - slip.cashAdvance;
 
   const html = renderPayslipHtml({
@@ -80,6 +114,8 @@ export async function emailPayslipAction(
       : undefined,
     hourly: hourly ? { hours: hourly.hoursUnpaid, rate: hourly.rate, amount: hourlyAmount } : undefined,
     daily: daily && dailyAmount > 0 ? { days: daily.daysUnpaid, rate: daily.dailyRate, amount: dailyAmount } : undefined,
+    dailyBudget:
+      budgetAmount > 0 ? { points: slip.dailyBudgetPoints, rate: slip.dailyBudgetRate, amount: budgetAmount } : undefined,
     gross,
     cashAdvance: slip.cashAdvance,
     cashAdvanceNote: slip.cashAdvanceNote,
