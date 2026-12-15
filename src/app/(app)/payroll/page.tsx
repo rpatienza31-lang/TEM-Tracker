@@ -24,8 +24,21 @@ import { getDailyStaffForPeriod, getDailyStaffSessions } from "@/lib/payroll/dai
 import { PayslipsTable } from "./payslips-table";
 import { AttendanceLog } from "./attendance-log";
 import { ProductivityLog } from "./productivity-log";
+import { getDailyBudgetPoints } from "@/lib/payroll/daily-budget";
+import { DailyBudgetTable } from "./daily-budget-table";
 
-type SearchParams = { from?: string; to?: string };
+type SearchParams = {
+  from?: string;
+  to?: string;
+  budgetFrom?: string;
+  budgetTo?: string;
+  budgetRate?: string;
+};
+
+// The point-funded daily budget started on this date (₱/point allowance given
+// on salary day). The owner can change the window and rate on the page.
+const DAILY_BUDGET_START = "2026-12-12";
+const DEFAULT_BUDGET_RATE = 33.33;
 
 const PH_TZ = "Asia/Manila";
 const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
@@ -143,6 +156,14 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   const from = sp.from || defaults.from;
   const to = sp.to || defaults.to;
 
+  const isoOk = (d?: string) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d);
+  const budgetFrom = isoOk(sp.budgetFrom) ? sp.budgetFrom! : DAILY_BUDGET_START;
+  const budgetTo = isoOk(sp.budgetTo) ? sp.budgetTo! : defaults.to;
+  const budgetRate =
+    sp.budgetRate && Number.isFinite(Number(sp.budgetRate)) && Number(sp.budgetRate) >= 0
+      ? Number(sp.budgetRate)
+      : DEFAULT_BUDGET_RATE;
+
   const [
     pending,
     report,
@@ -153,6 +174,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
     dailySessions,
     attendanceOnly,
     productivityReports,
+    dailyBudget,
   ] = await Promise.all([
     getPendingTimeLogs(),
     getPayrollReport(from, to),
@@ -164,6 +186,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
     getDailyStaffSessions(from, to),
     getAttendanceOnlyForPeriod(from, to),
     getProductivityReportsForPeriod(from, to),
+    getDailyBudgetPoints(budgetFrom, budgetTo),
   ]);
   // Show only the UNPAID projects in the live breakdown — already-paid ones live
   // in the Payment history, so the list isn't cluttered with settled work.
@@ -333,6 +356,25 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
           }))}
         />
       </SectionCard>
+
+      {isOwner && (
+        <SectionCard
+          icon={Wallet}
+          title="Daily budget"
+          tone="emerald"
+          badge={dailyBudget.length ? `${dailyBudget.length}` : undefined}
+          description={`Points earned × ₱/point — an allowance given on top of normal pay on salary day. Read from approved work, so it's correct even after a salary was already paid (e.g. Mat). Window ${dateLabel(budgetFrom)} – ${dateLabel(budgetTo)}.`}
+        >
+          <DailyBudgetTable
+            rows={dailyBudget}
+            rate={budgetRate}
+            budgetFrom={budgetFrom}
+            budgetTo={budgetTo}
+            from={from}
+            to={to}
+          />
+        </SectionCard>
+      )}
 
       <SectionCard
         icon={Users}
