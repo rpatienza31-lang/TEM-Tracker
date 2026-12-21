@@ -20,7 +20,17 @@ export async function signInWithPassword(
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
-    return { status: "error", message: "Incorrect email or password." };
+    // A 400 is genuinely wrong credentials — keep that message generic so we
+    // don't reveal whether the email exists. Any other error (project paused,
+    // network, service down) is infrastructure, so say so instead of blaming
+    // the password — a paused Supabase project otherwise looks like a bad login.
+    const invalidCreds = error.status === 400 || error.code === "invalid_credentials";
+    return {
+      status: "error",
+      message: invalidCreds
+        ? "Incorrect email or password."
+        : "Can't reach the sign-in service right now. Try again shortly — and check that the Supabase project is active (not paused).",
+    };
   }
 
   redirect("/");
