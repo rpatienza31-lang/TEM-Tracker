@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { STATUS_BADGE_CLASS, STATUS_LABELS, DELIVERABLE_TYPE_LABELS, type ItemStatus, type DeliverableType } from "@/lib/constants";
 import { setCotItemScheduleAction } from "@/lib/work-items/actions";
-import { approveCotAction, assignCotAction, claimCotAction, markCotItemDoneAction, releaseCotAction, submitCotAction, unapproveCotAction } from "./actions";
+import { approveCotAction, assignCotAction, backjobCotAction, claimCotAction, markCotItemDoneAction, releaseCotAction, submitCotAction, unapproveCotAction } from "./actions";
 
 type Item = {
   id: string;
@@ -40,6 +40,8 @@ export function CotItemControls({
   const [error, setError] = useState<string | null>(null);
   const [fileUrl, setFileUrl] = useState("");
   const [assignTo, setAssignTo] = useState("");
+  const [backjobOpen, setBackjobOpen] = useState(false);
+  const [backjobDate, setBackjobDate] = useState(orderDeadline);
   const status = item.status as ItemStatus;
 
   function run(action: () => Promise<{ ok: boolean; message?: string }>) {
@@ -155,10 +157,56 @@ export function CotItemControls({
           </Button>
         )}
 
-        {status === "approved" && isAdmin && (
+        {(status === "approved" || status === "uploaded") && isAdmin && (
           <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => unapproveCotAction(item.id))}>
             Un-approve
           </Button>
+        )}
+
+        {/* Send a finished (approved/uploaded) deliverable back as a revision —
+            reverses its points and drops it on a new schedule day. */}
+        {(status === "approved" || status === "uploaded") && isAdmin && (
+          !backjobOpen ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => setBackjobOpen(true)}
+              className="border-red-300 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+            >
+              Back job (revision)
+            </Button>
+          ) : (
+            <div className="flex w-full flex-col gap-1.5 rounded-md border border-red-300 bg-red-50/60 p-2 dark:border-red-800 dark:bg-red-950/30">
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                New deadline
+                <Input
+                  type="date"
+                  value={backjobDate}
+                  disabled={pending}
+                  onChange={(e) => setBackjobDate(e.target.value)}
+                  className="h-7 w-[8.5rem]"
+                />
+              </label>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  disabled={pending || !backjobDate}
+                  onClick={() => {
+                    run(() => backjobCotAction(item.id, backjobDate));
+                    setBackjobOpen(false);
+                  }}
+                  className="bg-red-600 text-white hover:bg-red-700"
+                >
+                  Confirm back job
+                </Button>
+                <button type="button" onClick={() => setBackjobOpen(false)} className="text-xs text-muted-foreground underline">
+                  cancel
+                </button>
+              </div>
+              <span className="text-[11px] text-muted-foreground">Its points will be reversed and it goes back to the editor.</span>
+            </div>
+          )
         )}
 
         {isAdmin && status !== "approved" && (
