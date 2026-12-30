@@ -98,7 +98,7 @@ export async function emailPayslipAction(
   const hourlyAmount = includeHourly ? slip.hourlySalary : 0;
   const dailyAmount = slip.dailySalary;
   const budgetAmount = slip.dailyBudget;
-  const gross = quotaAmount + hourlyAmount + dailyAmount + budgetAmount;
+  const gross = quotaAmount + hourlyAmount + dailyAmount + budgetAmount + slip.bonus;
   const net = gross - slip.cashAdvance;
 
   const html = renderPayslipHtml({
@@ -116,6 +116,8 @@ export async function emailPayslipAction(
     daily: daily && dailyAmount > 0 ? { days: daily.daysUnpaid, rate: daily.dailyRate, amount: dailyAmount } : undefined,
     dailyBudget:
       budgetAmount > 0 ? { points: slip.dailyBudgetPoints, rate: slip.dailyBudgetRate, amount: budgetAmount } : undefined,
+    bonus: slip.bonus,
+    bonusNote: slip.bonusNote,
     gross,
     cashAdvance: slip.cashAdvance,
     cashAdvanceNote: slip.cashAdvanceNote,
@@ -300,6 +302,26 @@ export async function setUserCashAdvanceAction(_prev: SetRateState, formData: Fo
   await db
     .update(users)
     .set({ cashAdvance: amount.toFixed(2), cashAdvanceNote: note || null })
+    .where(eq(users.id, userId));
+  revalidatePath("/payroll");
+  return { status: "ok", message: "Saved." };
+}
+
+export async function setUserBonusAction(_prev: SetRateState, formData: FormData): Promise<SetRateState> {
+  await requireRole("owner");
+
+  const userId = String(formData.get("userId") ?? "");
+  const amount = Number(String(formData.get("rate") ?? "").trim());
+  const note = String(formData.get("note") ?? "").trim();
+
+  if (!userId) return { status: "error", message: "Missing staff id." };
+  if (!Number.isFinite(amount) || amount < 0) {
+    return { status: "error", message: "Enter a valid amount (0 or more)." };
+  }
+
+  await db
+    .update(users)
+    .set({ bonus: amount.toFixed(2), bonusNote: note || null })
     .where(eq(users.id, userId));
   revalidatePath("/payroll");
   return { status: "ok", message: "Saved." };

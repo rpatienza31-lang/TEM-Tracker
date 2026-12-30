@@ -78,6 +78,8 @@ export type PayslipRow = {
   dailyBudget: number;
   dailyBudgetPoints: number;
   dailyBudgetRate: number;
+  bonus: number;
+  bonusNote: string | null;
   gross: number;
   cashAdvance: number;
   cashAdvanceNote: string | null;
@@ -125,6 +127,8 @@ export async function getPayrollReport(from: string, to: string): Promise<Payrol
         cycleRate: users.cycleRate,
         cashAdvance: users.cashAdvance,
         cashAdvanceNote: users.cashAdvanceNote,
+        bonus: users.bonus,
+        bonusNote: users.bonusNote,
       })
       .from(users),
     // Fixed-daily staff (time-only): unpaid days × daily rate for the period.
@@ -137,6 +141,8 @@ export async function getPayrollReport(from: string, to: string): Promise<Payrol
   const cycleRateByUser = new Map(rateRows.map((r) => [r.id, Number(r.cycleRate)]));
   const cashAdvanceByUser = new Map(rateRows.map((r) => [r.id, Number(r.cashAdvance)]));
   const cashAdvanceNoteByUser = new Map(rateRows.map((r) => [r.id, r.cashAdvanceNote ?? null]));
+  const bonusByUser = new Map(rateRows.map((r) => [r.id, Number(r.bonus)]));
+  const bonusNoteByUser = new Map(rateRows.map((r) => [r.id, r.bonusNote ?? null]));
   const nameByUser = new Map(rateRows.map((r) => [r.id, r.fullName]));
   const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -239,6 +245,7 @@ export async function getPayrollReport(from: string, to: string): Promise<Payrol
   }
   const payslipUserIds = new Set<string>([...bySalary.keys()]);
   for (const [id, ca] of cashAdvanceByUser) if (ca > 0) payslipUserIds.add(id);
+  for (const [id, b] of bonusByUser) if (b > 0) payslipUserIds.add(id);
   for (const [id, b] of dailyBudget.byUser) if (b.amount > 0) payslipUserIds.add(id);
 
   const payslips: PayslipRow[] = [...payslipUserIds]
@@ -246,7 +253,8 @@ export async function getPayrollReport(from: string, to: string): Promise<Payrol
       const e = bySalary.get(userId) ?? empty();
       const budget = dailyBudget.byUser.get(userId);
       const budgetAmount = budget?.amount ?? 0;
-      const gross = e.quota + e.hourly + e.daily + budgetAmount;
+      const bonus = bonusByUser.get(userId) ?? 0;
+      const gross = e.quota + e.hourly + e.daily + budgetAmount + bonus;
       const cashAdvance = cashAdvanceByUser.get(userId) ?? 0;
       return {
         userId,
@@ -259,13 +267,15 @@ export async function getPayrollReport(from: string, to: string): Promise<Payrol
         dailyBudget: budgetAmount,
         dailyBudgetPoints: budget?.points ?? 0,
         dailyBudgetRate: dailyBudget.rate,
+        bonus,
+        bonusNote: bonusNoteByUser.get(userId) ?? null,
         gross,
         cashAdvance,
         cashAdvanceNote: cashAdvanceNoteByUser.get(userId) ?? null,
         net: gross - cashAdvance,
       };
     })
-    .filter((p) => p.gross > 0 || p.quotaSalaryFull > 0 || p.cashAdvance > 0 || p.dailyBudget > 0)
+    .filter((p) => p.gross > 0 || p.quotaSalaryFull > 0 || p.cashAdvance > 0 || p.dailyBudget > 0 || p.bonus > 0)
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
 
   const totalNet = payslips.reduce((sum, p) => sum + p.net, 0);

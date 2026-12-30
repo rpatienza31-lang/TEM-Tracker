@@ -399,6 +399,8 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
               dailySalary: p.dailySalary,
               dailyBudget: p.dailyBudget,
               quotaCarried: p.quotaCarried,
+              bonus: p.bonus,
+              bonusNote: p.bonusNote,
               cashAdvance: p.cashAdvance,
               cashAdvanceNote: p.cashAdvanceNote,
             }))}

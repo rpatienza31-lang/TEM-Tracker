@@ -6,6 +6,7 @@ import { Receipt } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { CashAdvanceCell } from "./cash-advance-cell";
+import { BonusCell } from "./bonus-cell";
 
 export type PayslipRowData = {
   userId: string;
@@ -16,6 +17,8 @@ export type PayslipRowData = {
   dailySalary: number;
   dailyBudget: number;
   quotaCarried: number;
+  bonus: number;
+  bonusNote: string | null;
   cashAdvance: number;
   cashAdvanceNote: string | null;
 };
@@ -49,7 +52,7 @@ export function PayslipsTable({ rows, from, to }: { rows: PayslipRowData[]; from
   const effHourly = (r: PayslipRowData) => (inc(r.userId) === "quota" ? 0 : r.hourlySalary);
   // Fixed-daily pay and the daily budget are always part of the payout (not a
   // quota/hourly split).
-  const effGross = (r: PayslipRowData) => effQuota(r) + effHourly(r) + r.dailySalary + r.dailyBudget;
+  const effGross = (r: PayslipRowData) => effQuota(r) + effHourly(r) + r.dailySalary + r.dailyBudget + r.bonus;
   const effNet = (r: PayslipRowData) => effGross(r) - r.cashAdvance;
 
   const totals = rows.reduce(
@@ -58,12 +61,13 @@ export function PayslipsTable({ rows, from, to }: { rows: PayslipRowData[]; from
       acc.hourly += effHourly(r);
       acc.daily += r.dailySalary;
       acc.budget += r.dailyBudget;
+      acc.bonus += r.bonus;
       acc.gross += effGross(r);
       acc.ca += r.cashAdvance;
       acc.net += effNet(r);
       return acc;
     },
-    { quota: 0, hourly: 0, daily: 0, budget: 0, gross: 0, ca: 0, net: 0 },
+    { quota: 0, hourly: 0, daily: 0, budget: 0, bonus: 0, gross: 0, ca: 0, net: 0 },
   );
 
   const anyDaily = rows.some((r) => r.dailySalary > 0);
@@ -80,6 +84,7 @@ export function PayslipsTable({ rows, from, to }: { rows: PayslipRowData[]; from
             <TableHead className="text-right">Hourly</TableHead>
             {anyDaily && <TableHead className="text-right">Daily</TableHead>}
             {anyBudget && <TableHead className="text-right">Daily budget</TableHead>}
+            <TableHead>Bonus / added pay</TableHead>
             <TableHead className="text-right">Gross</TableHead>
             <TableHead>Cash advance (CA)</TableHead>
             <TableHead className="text-right">Net pay</TableHead>
@@ -158,6 +163,9 @@ export function PayslipsTable({ rows, from, to }: { rows: PayslipRowData[]; from
                     {peso.format(r.dailyBudget)}
                   </TableCell>
                 )}
+                <TableCell>
+                  <BonusCell userId={r.userId} amount={r.bonus} note={r.bonusNote} />
+                </TableCell>
                 <TableCell className="text-right tabular-nums">{peso.format(effGross(r))}</TableCell>
                 <TableCell>
                   <CashAdvanceCell userId={r.userId} amount={r.cashAdvance} note={r.cashAdvanceNote} />
@@ -181,7 +189,7 @@ export function PayslipsTable({ rows, from, to }: { rows: PayslipRowData[]; from
           })}
           {rows.length === 0 && (
             <TableRow>
-              <TableCell colSpan={8 + (anyDaily ? 1 : 0) + (anyBudget ? 1 : 0)} className="py-8 text-center text-muted-foreground">
+              <TableCell colSpan={9 + (anyDaily ? 1 : 0) + (anyBudget ? 1 : 0)} className="py-8 text-center text-muted-foreground">
                 No payslips for this period yet.
               </TableCell>
             </TableRow>
@@ -195,6 +203,7 @@ export function PayslipsTable({ rows, from, to }: { rows: PayslipRowData[]; from
               <TableCell className="text-right tabular-nums">{peso.format(totals.hourly)}</TableCell>
               {anyDaily && <TableCell className="text-right tabular-nums">{peso.format(totals.daily)}</TableCell>}
               {anyBudget && <TableCell className="text-right tabular-nums">{peso.format(totals.budget)}</TableCell>}
+              <TableCell className="text-right tabular-nums">{peso.format(totals.bonus)}</TableCell>
               <TableCell className="text-right tabular-nums">{peso.format(totals.gross)}</TableCell>
               <TableCell className="text-right tabular-nums">{peso.format(totals.ca)}</TableCell>
               <TableCell className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">

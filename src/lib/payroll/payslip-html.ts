@@ -11,6 +11,8 @@ export type PayslipData = {
   hourly?: { hours: number; rate: number; amount: number };
   daily?: { days: number; rate: number; amount: number };
   dailyBudget?: { points: number; rate: number; amount: number };
+  bonus?: number;
+  bonusNote?: string | null;
   gross: number;
   cashAdvance: number;
   cashAdvanceNote?: string | null;
@@ -124,6 +126,9 @@ export function renderPayslipHtml(d: PayslipData): string {
         d.dailyBudget.amount,
       ),
     );
+  }
+  if (d.bonus && d.bonus > 0) {
+    earnings.push(earningRow("Bonus / added pay", d.bonusNote ? esc(d.bonusNote) : "Added to pay", d.bonus));
   }
   if (earnings.length === 0) {
     earnings.push(

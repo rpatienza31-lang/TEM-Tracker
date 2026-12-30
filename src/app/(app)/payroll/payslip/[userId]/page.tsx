@@ -72,7 +72,7 @@ export default async function PayslipPage({
   const hourlyAmount = includeHourly ? slip.hourlySalary : 0;
   const dailyAmount = slip.dailySalary;
   const budgetAmount = slip.dailyBudget;
-  const gross = quotaAmount + hourlyAmount + dailyAmount + budgetAmount;
+  const gross = quotaAmount + hourlyAmount + dailyAmount + budgetAmount + slip.bonus;
   const net = gross - slip.cashAdvance;
 
   const html = renderPayslipHtml({
@@ -92,6 +92,8 @@ export default async function PayslipPage({
       budgetAmount > 0
         ? { points: slip.dailyBudgetPoints, rate: slip.dailyBudgetRate, amount: budgetAmount }
         : undefined,
+    bonus: slip.bonus,
+    bonusNote: slip.bonusNote,
     gross,
     cashAdvance: slip.cashAdvance,
     cashAdvanceNote: slip.cashAdvanceNote,

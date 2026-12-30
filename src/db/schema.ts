@@ -56,6 +56,10 @@ export const users = pgTable("users", {
   // Owner override of the point count used for the point-funded daily budget.
   // Null = use the auto count (approved points in the period, from Dec 12).
   dailyBudgetPoints: numeric("daily_budget_points", { precision: 8, scale: 2 }),
+  // Bonus / added pay for this payout — added on top of pay (the opposite of a
+  // cash advance), e.g. change owed, or the owner repaying a debt to staff.
+  bonus: numeric("bonus", { precision: 10, scale: 2 }).notNull().default("0"),
+  bonusNote: text("bonus_note"),
   // Owner reconciliation baseline added to the derived cycle number, so an
   // editor can be set to the cycle they are really on without touching history.
   cycleOffset: integer("cycle_offset").notNull().default(0),
