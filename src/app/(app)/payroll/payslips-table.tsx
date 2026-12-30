@@ -78,7 +78,7 @@ export function PayslipsTable({ rows, from, to }: { rows: PayslipRowData[]; from
       <Table>
         <TableHeader>
           <TableRow className="bg-muted/50">
-            <TableHead>Name</TableHead>
+            <TableHead className="sticky left-0 z-20 bg-muted">Name</TableHead>
             <TableHead>Pay for</TableHead>
             <TableHead className="text-right">Quota</TableHead>
             <TableHead className="text-right">Hourly</TableHead>
@@ -97,7 +97,7 @@ export function PayslipsTable({ rows, from, to }: { rows: PayslipRowData[]; from
             const dropHourly = inc(r.userId) === "quota";
             return (
               <TableRow key={r.userId}>
-                <TableCell className="font-medium">{r.fullName}</TableCell>
+                <TableCell className="sticky left-0 z-10 bg-background font-medium">{r.fullName}</TableCell>
                 <TableCell>
                   <select
                     value={inc(r.userId)}

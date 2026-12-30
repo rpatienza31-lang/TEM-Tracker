@@ -25,10 +25,14 @@ export function BonusCell({ userId, amount, note }: { userId: string; amount: nu
     }
   }, [state]);
 
+  // Keep the row narrow: only show the note box once there's an amount (or an
+  // existing note), so the many ₱0 rows stay compact.
+  const showNote = Number(value) > 0 || desc.trim() !== "";
+
   return (
     <form action={formAction} className="flex flex-col gap-1.5">
       <input type="hidden" name="userId" value={userId} />
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <div className="flex items-center gap-1">
           <span className="text-muted-foreground">₱</span>
           <Input
@@ -39,26 +43,28 @@ export function BonusCell({ userId, amount, note }: { userId: string; amount: nu
             inputMode="decimal"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            className="w-28"
+            className="h-8 w-20"
             aria-label="Bonus / added pay in pesos"
           />
         </div>
         {dirty && (
           <Button type="submit" size="sm" variant="secondary" disabled={pending}>
-            {pending ? "Saving…" : "Save"}
+            {pending ? "…" : "Save"}
           </Button>
         )}
-        {!dirty && justSaved && <span className="text-xs text-status-approved">Saved ✓</span>}
+        {!dirty && justSaved && <span className="text-xs text-status-approved">✓</span>}
       </div>
-      <Input
-        name="note"
-        type="text"
-        value={desc}
-        onChange={(e) => setDesc(e.target.value)}
-        placeholder="What is this bonus for? (shows on payslip)"
-        className="h-8 w-56 text-xs"
-        aria-label="Bonus description"
-      />
+      {showNote && (
+        <Input
+          name="note"
+          type="text"
+          value={desc}
+          onChange={(e) => setDesc(e.target.value)}
+          placeholder="Para saan? (payslip)"
+          className="h-8 w-40 text-xs"
+          aria-label="Bonus description"
+        />
+      )}
       {state.status === "error" && <span className="text-xs text-destructive">{state.message}</span>}
     </form>
   );
