@@ -247,6 +247,10 @@ export function CotOrderList({
   const [dateFilter, setDateFilter] = useState("");
   // Show only orders that are approved but not yet sent to the customer.
   const [onlyForSending, setOnlyForSending] = useState(false);
+  // Collapsible alert panels (collapsed by default so they don't push the order
+  // list down the page).
+  const [redAlertOpen, setRedAlertOpen] = useState(false);
+  const [forSendingOpen, setForSendingOpen] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -494,10 +498,18 @@ export function CotOrderList({
 
       {redAlertOrders.length > 0 && (
         <div className="rounded-xl border-2 border-red-500 bg-red-50 p-3 shadow-sm dark:bg-red-950/30">
-          <div className="mb-2 flex items-center gap-2 text-sm font-bold text-red-700 dark:text-red-300">
+          <button
+            type="button"
+            onClick={() => setRedAlertOpen((v) => !v)}
+            aria-expanded={redAlertOpen}
+            className="flex w-full items-center gap-2 text-left text-sm font-bold text-red-700 dark:text-red-300"
+          >
+            <span className="text-xs">{redAlertOpen ? "▼" : "▶"}</span>
             🚨 Red alert — {redAlertOrders.length} customer{redAlertOrders.length === 1 ? "" : "s"} urgently waiting for files
-          </div>
-          <ul className="flex flex-col divide-y divide-red-200/70 dark:divide-red-900/50">
+            <span className="ml-auto text-xs font-normal underline">{redAlertOpen ? "Hide" : "Show"}</span>
+          </button>
+          {redAlertOpen && (
+          <ul className="mt-2 flex flex-col divide-y divide-red-200/70 dark:divide-red-900/50">
             {redAlertOrders.map((o) => {
               const pendingItems = o.items.filter((i) => i.status !== "approved");
               return (
@@ -542,6 +554,7 @@ export function CotOrderList({
               );
             })}
           </ul>
+          )}
         </div>
       )}
 
@@ -549,17 +562,26 @@ export function CotOrderList({
           here so an order is never assumed delivered before the files go out. */}
       {forSendingOrders.length > 0 && (
         <div className="rounded-xl border-2 border-indigo-400 bg-indigo-50 p-3 shadow-sm dark:border-indigo-700 dark:bg-indigo-950/30">
-          <div className="mb-2 flex items-center justify-between gap-2 text-sm font-bold text-indigo-700 dark:text-indigo-300">
-            <span>📤 For sending — {forSendingOrders.length} order{forSendingOrders.length === 1 ? "" : "s"} approved, hindi pa na-send sa customer</span>
+          <div className="flex items-center justify-between gap-2 text-sm font-bold text-indigo-700 dark:text-indigo-300">
+            <button
+              type="button"
+              onClick={() => setForSendingOpen((v) => !v)}
+              aria-expanded={forSendingOpen}
+              className="flex flex-1 items-center gap-2 text-left"
+            >
+              <span className="text-xs">{forSendingOpen ? "▼" : "▶"}</span>
+              <span>📤 For sending — {forSendingOrders.length} order{forSendingOrders.length === 1 ? "" : "s"} approved, hindi pa na-send sa customer</span>
+            </button>
             <button
               type="button"
               onClick={() => setOnlyForSending((v) => !v)}
-              className="rounded-full border border-indigo-400 px-2 py-0.5 text-xs font-medium hover:bg-indigo-100 dark:hover:bg-indigo-900/40"
+              className="shrink-0 rounded-full border border-indigo-400 px-2 py-0.5 text-xs font-medium hover:bg-indigo-100 dark:hover:bg-indigo-900/40"
             >
               {onlyForSending ? "Show all orders" : "Filter to these"}
             </button>
           </div>
-          <ul className="flex flex-col divide-y divide-indigo-200/70 dark:divide-indigo-900/50">
+          {forSendingOpen && (
+          <ul className="mt-2 flex flex-col divide-y divide-indigo-200/70 dark:divide-indigo-900/50">
             {forSendingOrders.map((o) => (
               <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
                 <span className="font-semibold">{o.customerName}</span>
@@ -589,6 +611,7 @@ export function CotOrderList({
               </li>
             ))}
           </ul>
+          )}
         </div>
       )}
 
