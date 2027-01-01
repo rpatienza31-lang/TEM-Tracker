@@ -84,7 +84,9 @@ export async function getProductivityStats(range?: DateRange): Promise<EditorPro
       .from(customOrderItems)
       .where(
         and(
-          eq(customOrderItems.status, "approved"),
+          // "uploaded" = approved-then-sent; its points were awarded at approval
+          // and must still count for payroll.
+          inArray(customOrderItems.status, ["approved", "uploaded"]),
           isNotNull(customOrderItems.assigneeId),
           dateCondition(customOrderItems.approvedAt, range),
         ),

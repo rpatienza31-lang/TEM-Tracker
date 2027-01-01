@@ -140,6 +140,7 @@ export type CotItemView = {
   assigneeName: string | null;
   fileUrl: string | null;
   scheduledFor: string | null;
+  sentAt: string | null;
 };
 
 export type CotOrderView = {
@@ -160,6 +161,9 @@ export type CotOrderView = {
   priority: PriorityLevel;
   daysLeft: number;
   completed: boolean;
+  // All deliverables are approved (QA'd, points awarded) but at least one has not
+  // been sent/uploaded to the customer yet — the "for sending" state.
+  readyToSend: boolean;
   // Red alert: customer urgently waiting for files. Flagged by sales/admin/owner.
   redAlert: boolean;
   redAlertNote: string | null;
@@ -181,6 +185,7 @@ async function loadOrders(orderRows: (typeof customOrders.$inferSelect)[]): Prom
       fileUrl: customOrderItems.fileUrl,
       assigneeName: assignee.fullName,
       scheduledFor: customOrderItems.scheduledFor,
+      uploadedAt: customOrderItems.uploadedAt,
     })
     .from(customOrderItems)
     .leftJoin(assignee, eq(assignee.id, customOrderItems.assigneeId))
@@ -203,6 +208,7 @@ async function loadOrders(orderRows: (typeof customOrders.$inferSelect)[]): Prom
       assigneeName: it.assigneeName ?? null,
       fileUrl: it.fileUrl,
       scheduledFor: it.scheduledFor,
+      sentAt: it.uploadedAt ? new Date(it.uploadedAt).toISOString() : null,
     });
     itemsByOrder.set(it.orderId, list);
   }
@@ -210,6 +216,13 @@ async function loadOrders(orderRows: (typeof customOrders.$inferSelect)[]): Prom
   return orderRows.map((o) => {
     const items = (itemsByOrder.get(o.id) ?? []).sort((a, b) => a.type.localeCompare(b.type));
     const { level, daysLeft } = priorityFor(o.deadline);
+    // Delivery state. A deliverable is "done for good" once approved (QA'd, points
+    // awarded) or uploaded (sent). The order only leaves the active board once
+    // every live deliverable is uploaded (sent to the customer).
+    const live = items.filter((i) => i.status !== "cancelled");
+    const allQAd = live.length > 0 && live.every((i) => i.status === "approved" || i.status === "uploaded");
+    const completed = live.length > 0 && live.every((i) => i.status === "uploaded");
+    const readyToSend = allQAd && !completed;
     return {
       id: o.id,
       customerName: o.customerName,
@@ -227,7 +240,8 @@ async function loadOrders(orderRows: (typeof customOrders.$inferSelect)[]): Prom
       deadline: o.deadline,
       priority: level,
       daysLeft,
-      completed: items.length > 0 && items.every((i) => i.status === "approved"),
+      completed,
+      readyToSend,
       redAlert: o.redAlert,
       redAlertNote: o.redAlertNote,
       redAlertByName: o.redAlertBy ? flaggerName.get(o.redAlertBy) ?? null : null,
@@ -256,7 +270,7 @@ export async function getActiveRedAlertCount(): Promise<number> {
     .where(
       and(
         eq(customOrders.redAlert, true),
-        sql`exists (select 1 from ${customOrderItems} i where i.order_id = ${customOrders.id} and i.status <> 'approved' and i.status <> 'cancelled')`,
+        sql`exists (select 1 from ${customOrderItems} i where i.order_id = ${customOrders.id} and i.status <> 'uploaded' and i.status <> 'cancelled')`,
       ),
     );
   return row?.count ?? 0;

@@ -353,6 +353,10 @@ export function CotOrderList({
   // panel at the top so admins can prioritize them at a glance.
   const redAlertOrders = useMemo(() => orders.filter((o) => o.redAlert), [orders]);
 
+  // Orders whose work is all approved (QA'd) but not yet sent to the customer —
+  // kept visible here so nothing is assumed "done" before it's actually sent.
+  const forSendingOrders = useMemo(() => orders.filter((o) => o.readyToSend), [orders]);
+
   const openOrder = (id: string) => {
     setExpanded((prev) => new Set(prev).add(id));
     // Let the card render expanded, then bring it into view.
@@ -418,6 +422,46 @@ export function CotOrderList({
                 </li>
               );
             })}
+          </ul>
+        </div>
+      )}
+
+      {/* For sending — work is approved but not yet sent to the customer. Kept
+          here so an order is never assumed delivered before the files go out. */}
+      {forSendingOrders.length > 0 && (
+        <div className="rounded-xl border-2 border-indigo-400 bg-indigo-50 p-3 shadow-sm dark:border-indigo-700 dark:bg-indigo-950/30">
+          <div className="mb-2 flex items-center gap-2 text-sm font-bold text-indigo-700 dark:text-indigo-300">
+            📤 For sending — {forSendingOrders.length} order{forSendingOrders.length === 1 ? "" : "s"} approved, hindi pa na-send sa customer
+          </div>
+          <ul className="flex flex-col divide-y divide-indigo-200/70 dark:divide-indigo-900/50">
+            {forSendingOrders.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                <span className="font-semibold">{o.customerName}</span>
+                <span className="text-muted-foreground">
+                  {[o.grade ? `Grade ${o.grade}` : null, o.subjectName, o.topic].filter(Boolean).join(" · ") || "—"}
+                </span>
+                <span className="flex flex-wrap gap-1">
+                  {o.items
+                    .filter((i) => i.status === "approved" || i.status === "uploaded")
+                    .map((i) => (
+                      <Badge
+                        key={i.id}
+                        variant="outline"
+                        className={
+                          i.status === "uploaded"
+                            ? "border-emerald-300 text-xs font-normal text-emerald-700 dark:text-emerald-300"
+                            : "border-indigo-300 text-xs font-normal text-indigo-700 dark:text-indigo-300"
+                        }
+                      >
+                        {shortType(i.type)}: {i.status === "uploaded" ? "✅ sent" : "⏳ to send"}
+                      </Badge>
+                    ))}
+                </span>
+                <button type="button" onClick={() => openOrder(o.id)} className="ml-auto font-medium text-primary underline hover:no-underline">
+                  Open to send
+                </button>
+              </li>
+            ))}
           </ul>
         </div>
       )}
@@ -593,6 +637,8 @@ export function CotOrderList({
             className={cn(
               `border-l-4 ${PRIORITY_CLASS[o.priority]}`,
               o.workKind === "align" && "ring-1 ring-orange-400 dark:ring-orange-500",
+              // Approved-but-not-sent — an indigo ring so it stands out as "to send".
+              o.readyToSend && "ring-2 ring-indigo-400 dark:ring-indigo-600",
               // Red alert wins the visual — a bold red ring around the whole card.
               o.redAlert && "ring-2 ring-red-500 dark:ring-red-500",
             )}
@@ -636,6 +682,9 @@ export function CotOrderList({
                   <Badge className={o.workKind === "align" ? "bg-orange-500 text-white ring-1 ring-orange-600" : "bg-emerald-600 text-white"}>
                     {o.workKind === "align" ? "⬦ Align only" : "New"}
                   </Badge>
+                  {o.readyToSend && (
+                    <Badge className="bg-indigo-600 text-white ring-1 ring-indigo-700">📤 For sending</Badge>
+                  )}
                   {o.lessonFor && (
                     <Badge
                       className={

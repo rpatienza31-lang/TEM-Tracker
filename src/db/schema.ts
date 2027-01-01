@@ -470,6 +470,11 @@ export const customOrderItems = pgTable(
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
     submittedAt: timestamp("submitted_at", { withTimezone: true }),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
+    // When this finished deliverable was actually sent/uploaded to the customer,
+    // and by whom. Distinct from approval (which awards points) — an order is
+    // only archived as done once every deliverable is sent.
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+    uploadedBy: uuid("uploaded_by").references(() => users.id),
     fileUrl: text("file_url"),
     pointsValue: numeric("points_value", { precision: 4, scale: 2 }).notNull().default("0.5"),
     pointsAwarded: numeric("points_awarded", { precision: 4, scale: 2 }),

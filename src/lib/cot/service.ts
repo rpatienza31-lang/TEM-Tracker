@@ -489,3 +489,37 @@ export async function unapproveCotItem(itemId: string, actor: CotActor): Promise
     return { ok: true };
   });
 }
+
+/**
+ * Marks an approved COT deliverable as sent/uploaded to the customer (admin
+ * only). Points are untouched — they were already awarded at approval; this only
+ * records the delivery so the order can leave the active "for sending" list.
+ */
+export async function markCotItemSent(itemId: string, actor: CotActor): Promise<CotResult> {
+  if (!isAdmin(actor.role)) return { ok: false, message: "Only owners and admins can mark a deliverable sent." };
+
+  const [item] = await db.select().from(customOrderItems).where(eq(customOrderItems.id, itemId)).limit(1);
+  if (!item) return { ok: false, message: "Item not found." };
+  if (item.status !== "approved") return { ok: false, message: "Only an approved deliverable can be marked sent." };
+
+  await db
+    .update(customOrderItems)
+    .set({ status: "uploaded", uploadedAt: new Date(), uploadedBy: actor.id, updatedAt: new Date() })
+    .where(eq(customOrderItems.id, itemId));
+  return { ok: true };
+}
+
+/** Undoes "mark sent": returns an uploaded deliverable to approved (admin only). */
+export async function unmarkCotItemSent(itemId: string, actor: CotActor): Promise<CotResult> {
+  if (!isAdmin(actor.role)) return { ok: false, message: "Only owners and admins can change this." };
+
+  const [item] = await db.select().from(customOrderItems).where(eq(customOrderItems.id, itemId)).limit(1);
+  if (!item) return { ok: false, message: "Item not found." };
+  if (item.status !== "uploaded") return { ok: false, message: "Only a sent deliverable can be undone." };
+
+  await db
+    .update(customOrderItems)
+    .set({ status: "approved", uploadedAt: null, uploadedBy: null, updatedAt: new Date() })
+    .where(eq(customOrderItems.id, itemId));
+  return { ok: true };
+}

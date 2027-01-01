@@ -1,4 +1,4 @@
-import { and, eq, gte, isNotNull, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import {
@@ -74,7 +74,8 @@ export async function getPointsBreakdown(from: string, to: string): Promise<Map<
       .innerJoin(customOrders, eq(customOrders.id, customOrderItems.orderId))
       .where(
         and(
-          eq(customOrderItems.status, "approved"),
+          // "uploaded" = approved-then-sent; points were awarded at approval.
+          inArray(customOrderItems.status, ["approved", "uploaded"]),
           isNotNull(customOrderItems.assigneeId),
           isNotNull(customOrderItems.pointsAwarded), // a removed COT credit drops out
           between(customOrderItems.approvedAt, from, to),

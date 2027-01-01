@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { STATUS_BADGE_CLASS, STATUS_LABELS, DELIVERABLE_TYPE_LABELS, type ItemStatus, type DeliverableType } from "@/lib/constants";
 import { setCotItemScheduleAction } from "@/lib/work-items/actions";
-import { approveCotAction, assignCotAction, backjobCotAction, claimCotAction, markCotItemDoneAction, releaseCotAction, submitCotAction, unapproveCotAction } from "./actions";
+import { approveCotAction, assignCotAction, backjobCotAction, claimCotAction, markCotItemDoneAction, markCotSentAction, releaseCotAction, submitCotAction, unapproveCotAction, unmarkCotSentAction } from "./actions";
 
 type Item = {
   id: string;
@@ -17,6 +17,7 @@ type Item = {
   assigneeName: string | null;
   fileUrl: string | null;
   scheduledFor: string | null;
+  sentAt?: string | null;
 };
 
 export type EditorOption = { id: string; fullName: string };
@@ -155,6 +156,35 @@ export function CotItemControls({
           <Button size="sm" disabled={pending} onClick={() => run(() => approveCotAction(item.id))}>
             Approve (+points)
           </Button>
+        )}
+
+        {/* Approved but NOT yet sent — the key next step so orders don't vanish
+            before the files actually reach the customer. */}
+        {status === "approved" && isAdmin && (
+          <Button
+            size="sm"
+            disabled={pending}
+            onClick={() => run(() => markCotSentAction(item.id))}
+            className="bg-emerald-600 text-white hover:bg-emerald-700"
+          >
+            ✅ Mark as sent to customer
+          </Button>
+        )}
+
+        {status === "uploaded" && (
+          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+            ✅ Sent{item.sentAt ? ` ${item.sentAt.slice(0, 10)}` : ""}
+          </span>
+        )}
+        {status === "uploaded" && isAdmin && (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => run(() => unmarkCotSentAction(item.id))}
+            className="text-xs text-muted-foreground underline hover:text-foreground"
+          >
+            Undo sent
+          </button>
         )}
 
         {(status === "approved" || status === "uploaded") && isAdmin && (

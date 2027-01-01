@@ -12,6 +12,8 @@ import {
   createCotOrder,
   deleteCotOrder,
   markCotItemDone,
+  markCotItemSent,
+  unmarkCotItemSent,
   releaseCotItem,
   requestCotRevisionItem,
   setCotOrderType,
@@ -254,6 +256,26 @@ export async function unapproveCotAction(itemId: string): Promise<CotResult> {
     revalidatePath("/cot");
     revalidatePath("/cot/library");
     revalidatePath("/productivity");
+  }
+  return result;
+}
+
+export async function markCotSentAction(itemId: string): Promise<CotResult> {
+  const user = await requireUser();
+  const result = await markCotItemSent(itemId, actorOf(user));
+  if (result.ok) {
+    revalidatePath("/cot");
+    revalidatePath("/cot/library");
+  }
+  return result;
+}
+
+export async function unmarkCotSentAction(itemId: string): Promise<CotResult> {
+  const user = await requireUser();
+  const result = await unmarkCotItemSent(itemId, actorOf(user));
+  if (result.ok) {
+    revalidatePath("/cot");
+    revalidatePath("/cot/library");
   }
   return result;
 }
