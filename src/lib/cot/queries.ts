@@ -363,18 +363,11 @@ export async function getPublicCotLibrary(): Promise<PublicCotLesson[]> {
     // line (Google Form intake), so capture only the week NUMBER, not the rest of
     // the line.
     const weekMatch = o.notes?.match(/Week:?\s*(\d+)/i);
-    // Group by the TERM the customer actually chose on the form, not the term
-    // guessed from the order date — a customer can order a Term 3 lesson any time.
-    // Notes store it in several shapes ("Term: Term 3", "TERM: 2", "Term: 1"), so
-    // we normalize everything to a single 1–3 number and display "Term N". Fall
-    // back to the date-derived term number, then to the raw value, when absent.
-    const noteTermNum = o.notes?.match(/Term:\s*(?:Term\s*)?([1-3])\b/i)?.[1];
-    const dateTermNum = o.termName.match(/Term\s*([1-3])/i)?.[1];
-    const termNum = noteTermNum ?? dateTermNum ?? null;
+    // termName / termSortKey are already normalized to "Term N" in getCotLibrary.
     return {
       id: o.id,
-      termName: termNum ? `Term ${termNum}` : o.termName,
-      termSortKey: termNum ?? o.termSortKey,
+      termName: o.termName,
+      termSortKey: o.termSortKey,
       grade: o.grade,
       subjectName: o.subjectName,
       topic: o.topic,
@@ -408,10 +401,19 @@ export async function getCotLibrary(): Promise<CotLibraryOrder[]> {
     const term =
       termRows.find((t) => t.startDate && t.endDate && o.orderDate >= t.startDate && o.orderDate <= t.endDate) ??
       termRows.find((t) => t.startDate && !t.endDate && o.orderDate >= t.startDate);
+    const dateName = term ? `${term.name} · ${term.schoolYear}` : "Unscheduled";
+    // Prefer the TERM the customer actually chose on the form ("Term: N" in the
+    // folded notes) — a customer can order a Term 3 lesson any time, so the order
+    // date is not a reliable term. Notes store it in several shapes
+    // ("Term: Term 3", "TERM: 2", "Term: 1"); normalize to a single 1–3 number and
+    // display "Term N". Fall back to the date-derived term number, then its name.
+    const noteTermNum = o.notes?.match(/Term:\s*(?:Term\s*)?([1-3])\b/i)?.[1];
+    const dateTermNum = dateName.match(/Term\s*([1-3])/i)?.[1];
+    const termNum = noteTermNum ?? dateTermNum ?? null;
     return {
       ...o,
-      termName: term ? `${term.name} · ${term.schoolYear}` : "Unscheduled",
-      termSortKey: term?.startDate ?? "9999-12-31",
+      termName: termNum ? `Term ${termNum}` : dateName,
+      termSortKey: termNum ?? (term?.startDate ?? "9999-12-31"),
     };
   });
 }
