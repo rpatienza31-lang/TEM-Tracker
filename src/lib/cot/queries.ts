@@ -358,8 +358,11 @@ export type PublicCotLesson = {
 export async function getPublicCotLibrary(): Promise<PublicCotLesson[]> {
   const orders = await getCotLibrary();
   return orders.map((o) => {
-    // Week has no dedicated column — it's folded into notes as "Week: N".
-    const weekMatch = o.notes?.match(/Week:\s*([^\n]+)/i);
+    // Week has no dedicated column — it's folded into notes as "Week: N". Notes
+    // come in two shapes: newline-separated (web form) and pipe-separated on one
+    // line (Google Form intake), so capture only the week NUMBER, not the rest of
+    // the line.
+    const weekMatch = o.notes?.match(/Week:?\s*(\d+)/i);
     return {
       id: o.id,
       termName: o.termName,
