@@ -375,7 +375,10 @@ export async function getPublicCotLibrary(): Promise<PublicCotLesson[]> {
 export async function getCotLibrary(): Promise<CotLibraryOrder[]> {
   const rows = await db.select().from(customOrders).orderBy(asc(customOrders.grade), asc(customOrders.subjectName));
   const all = await loadOrders(rows);
-  const completed = all.filter((o) => o.completed);
+  // A lesson is "available" once every deliverable is QA'd/approved — whether or
+  // not it has already been sent to the customer who ordered it. (completed means
+  // all files were sent; readyToSend means approved but not all sent yet.)
+  const completed = all.filter((o) => o.completed || o.readyToSend);
 
   const termRows = await db.select().from(terms).orderBy(asc(terms.startDate), asc(terms.name));
 

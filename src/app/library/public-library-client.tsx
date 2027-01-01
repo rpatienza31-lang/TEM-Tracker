@@ -25,6 +25,7 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
   const term = params.get("term") ?? "all";
   const grade = params.get("grade") ?? "all";
   const subject = params.get("subject") ?? "all";
+  const lessonFor = params.get("for") ?? "all";
   const q = params.get("q") ?? "";
 
   function setParam(key: string, value: string) {
@@ -48,6 +49,16 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
     [lessons],
   );
 
+  // Distinct "Lesson for" values (Demo / Reclass / RQA / …), in stable order.
+  const lessonForOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const l of lessons) {
+      const raw = (l.lessonFor ?? "").trim();
+      if (raw) m.set(raw.toLowerCase(), raw);
+    }
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [lessons]);
+
   // Fuzzy-cluster free-text subjects/typos into one subject each.
   const subjectClusters = useMemo(() => buildSubjectClusters(lessons.map((l) => l.subjectName)), [lessons]);
   // The clustered subjects present in the chosen term/grade, so the list stays relevant.
@@ -67,12 +78,13 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
       if (term !== "all" && l.termName !== term) return false;
       if (grade !== "all" && String(l.grade) !== grade) return false;
       if (subject !== "all" && subjectClusters.keyOf.get((l.subjectName ?? "").trim()) !== subject) return false;
+      if (lessonFor !== "all" && (l.lessonFor ?? "").trim().toLowerCase() !== lessonFor) return false;
       if (!query) return true;
       return [l.subjectName, l.topic, l.competency, l.indicator, l.grade ? `grade ${l.grade}` : ""]
         .filter(Boolean)
         .some((f) => String(f).toLowerCase().includes(query));
     });
-  }, [lessons, term, grade, subject, q, subjectClusters]);
+  }, [lessons, term, grade, subject, lessonFor, q, subjectClusters]);
 
   const groups = useMemo(() => {
     const byTerm = new Map<string, Group>();
@@ -94,7 +106,7 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
     return arr;
   }, [filtered]);
 
-  const anyFilter = term !== "all" || grade !== "all" || subject !== "all" || q.trim() !== "";
+  const anyFilter = term !== "all" || grade !== "all" || subject !== "all" || lessonFor !== "all" || q.trim() !== "";
 
   const selectClass = "h-10 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900";
 
@@ -141,6 +153,16 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
               </option>
             ))}
           </select>
+          {lessonForOptions.length > 0 && (
+            <select value={lessonFor} onChange={(e) => setParam("for", e.target.value)} className={selectClass} aria-label="Filter by lesson for">
+              <option value="all">All types</option>
+              {lessonForOptions.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
           {anyFilter && (
             <button
               type="button"
@@ -187,7 +209,11 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
                       <td className="px-3 py-2 text-slate-800">
                         <div className="font-medium">{l.topic ?? l.competency ?? "—"}</div>
                         {l.topic && l.competency && <div className="text-xs text-slate-500">{l.competency}</div>}
-                        {l.indicator && <div className="mt-0.5 text-xs text-slate-400">Indicator: {l.indicator}</div>}
+                        {l.indicator && (
+                          <div className="mt-1 inline-block rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                            🎯 Indicator: {l.indicator}
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2">
                         {l.lessonFor && (
