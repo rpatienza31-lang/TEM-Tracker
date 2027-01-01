@@ -363,16 +363,18 @@ export async function getPublicCotLibrary(): Promise<PublicCotLesson[]> {
     // line (Google Form intake), so capture only the week NUMBER, not the rest of
     // the line.
     const weekMatch = o.notes?.match(/Week:?\s*(\d+)/i);
-    // Group by the TERM the customer actually chose on the form ("Term: N" in
-    // notes), not the term guessed from the order date — a customer can order a
-    // Term 3 lesson any time. Fall back to the date-derived term when absent.
-    const termMatch = o.notes?.match(/Term:\s*([^\n|]+)/i);
-    const formTerm = termMatch ? termMatch[1].trim() : null;
-    const formTermNum = formTerm?.match(/(\d+)/)?.[1] ?? null;
+    // Group by the TERM the customer actually chose on the form, not the term
+    // guessed from the order date — a customer can order a Term 3 lesson any time.
+    // Notes store it in several shapes ("Term: Term 3", "TERM: 2", "Term: 1"), so
+    // we normalize everything to a single 1–3 number and display "Term N". Fall
+    // back to the date-derived term number, then to the raw value, when absent.
+    const noteTermNum = o.notes?.match(/Term:\s*(?:Term\s*)?([1-3])\b/i)?.[1];
+    const dateTermNum = o.termName.match(/Term\s*([1-3])/i)?.[1];
+    const termNum = noteTermNum ?? dateTermNum ?? null;
     return {
       id: o.id,
-      termName: formTerm || o.termName,
-      termSortKey: formTermNum ?? o.termSortKey,
+      termName: termNum ? `Term ${termNum}` : o.termName,
+      termSortKey: termNum ?? o.termSortKey,
       grade: o.grade,
       subjectName: o.subjectName,
       topic: o.topic,
