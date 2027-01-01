@@ -41,6 +41,7 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
   const [term, setTerm] = useState("");
   const [grade, setGrade] = useState("");
   const [subject, setSubject] = useState("");
+  const [week, setWeek] = useState("");
   const [indicator, setIndicator] = useState("");
   const [lessonFor, setLessonFor] = useState("");
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -62,6 +63,12 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
   const subjectClusters = useMemo(() => buildSubjectClusters(orders.map((o) => o.subjectName)), [orders]);
   const indicatorOptions = useMemo(
     () => [...new Set(orders.map((o) => o.indicator).filter((i): i is string => !!i))].sort((a, b) => a.localeCompare(b)),
+    [orders],
+  );
+  // Distinct weeks (parsed from the folded notes), sorted numerically.
+  const weekOptions = useMemo(
+    () =>
+      [...new Set(orders.map((o) => parseWeek(o.notes)).filter((w): w is number => w != null))].sort((a, b) => a - b),
     [orders],
   );
 
@@ -126,6 +133,7 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
       if (term && r.termName !== term) return false;
       if (grade && r.grade !== Number(grade)) return false;
       if (subject && r.subjectKey !== subject) return false;
+      if (week && String(r.week ?? "") !== week) return false;
       if (indicator && !columns.some((c) => r.cells.get(c)?.indicators.has(indicator))) return false;
       if (lessonFor && !r.cells.has(lessonFor)) return false;
       if (terms.length) {
@@ -143,15 +151,17 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
       }
       return true;
     });
-  }, [rows, query, term, grade, subject, indicator, lessonFor, columns]);
+  }, [rows, query, term, grade, subject, week, indicator, lessonFor, columns]);
 
   const lessonCount = filtered.reduce((n, r) => n + r.allOrders.length, 0);
-  const hasActiveFilter = query !== "" || term !== "" || grade !== "" || subject !== "" || indicator !== "" || lessonFor !== "";
+  const hasActiveFilter =
+    query !== "" || term !== "" || grade !== "" || subject !== "" || week !== "" || indicator !== "" || lessonFor !== "";
   function clearFilters() {
     setQuery("");
     setTerm("");
     setGrade("");
     setSubject("");
+    setWeek("");
     setIndicator("");
     setLessonFor("");
   }
@@ -202,6 +212,15 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
               </option>
             ))}
           </FilterSelect>
+          {weekOptions.length > 0 && (
+            <FilterSelect value={week} onChange={setWeek} allLabel="All weeks">
+              {weekOptions.map((w) => (
+                <option key={w} value={String(w)}>
+                  Week {w}
+                </option>
+              ))}
+            </FilterSelect>
+          )}
           {lessonForOptions.length > 0 && (
             <FilterSelect value={lessonFor} onChange={setLessonFor} allLabel="All lesson-for">
               {lessonForOptions.map((l) => (
