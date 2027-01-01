@@ -384,7 +384,9 @@ export function CotOrderList({
                     {[o.grade ? `Grade ${o.grade}` : null, o.subjectName, o.topic].filter(Boolean).join(" · ") || "—"}
                   </span>
                   <Badge className={PRIORITY_BADGE[o.priority]}>{daysLabel(o.priority, o.daysLeft)}</Badge>
-                  <span className="text-xs text-muted-foreground">Deadline {o.deadline}</span>
+                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-800">
+                    📅 Deadline {o.deadline}
+                  </span>
                   {pendingItems.length > 0 && (
                     <span className="flex flex-wrap gap-1">
                       {pendingItems.map((i) => (
@@ -649,7 +651,9 @@ export function CotOrderList({
                 <div className="flex items-center gap-2">
                   <RedAlertControl order={o} canRedAlert={canRedAlert} />
                   <Badge className={PRIORITY_BADGE[o.priority]}>{daysLabel(o.priority, o.daysLeft)}</Badge>
-                  <span className="text-xs text-muted-foreground">Deadline {o.deadline}</span>
+                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-800">
+                    📅 Deadline {o.deadline}
+                  </span>
                 </div>
               </div>
               {o.redAlert && o.redAlertNote && (
@@ -702,7 +706,9 @@ export function CotOrderList({
                   </div>
                   <div>
                     <dt className="text-sm text-muted-foreground">Deadline</dt>
-                    <dd className="font-medium">{o.deadline}</dd>
+                    <dd className="mt-0.5 inline-flex items-center gap-1.5 rounded-md bg-amber-100 px-2.5 py-1 text-base font-bold text-amber-900 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-800">
+                      📅 {o.deadline}
+                    </dd>
                   </div>
                   {isOwner && o.payment && (
                     <div>
