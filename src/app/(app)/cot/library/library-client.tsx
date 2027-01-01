@@ -282,6 +282,7 @@ export function LibraryClient({ orders }: { orders: CotLibraryOrder[] }) {
                         {columns.map((c) => (
                           <td key={c} className="px-3 py-3">
                             <IndicatorCell inds={[...(r.cells.get(c)?.indicators ?? [])]} highlight={indicator} />
+                            <CellFiles orders={r.cells.get(c)?.orders ?? []} />
                           </td>
                         ))}
                       </tr>
@@ -346,6 +347,41 @@ function IndicatorCell({ inds, highlight }: { inds: string[]; highlight: string 
         >
           ✓ {i}
         </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Quick-access file links shown directly in a Lesson-For cell (no need to expand
+ * the row) — so when another customer avails the same lesson, staff can grab the
+ * finished DLP/PPT file right away. Deduped by URL.
+ */
+function CellFiles({ orders }: { orders: CotLibraryOrder[] }) {
+  const seen = new Set<string>();
+  const links: { url: string; label: string }[] = [];
+  for (const o of orders) {
+    for (const i of o.items) {
+      if (!i.fileUrl || seen.has(i.fileUrl)) continue;
+      seen.add(i.fileUrl);
+      links.push({ url: i.fileUrl, label: i.type === "COT_DLP" || i.type === "DLP" ? "DLP" : "PPT" });
+    }
+  }
+  if (links.length === 0) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1">
+      {links.map((l) => (
+        <a
+          key={l.url}
+          href={l.url}
+          target="_blank"
+          rel="noopener"
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-1.5 py-0.5 text-[11px] font-medium hover:bg-accent"
+        >
+          <Download className="h-3 w-3" />
+          {l.label}
+        </a>
       ))}
     </div>
   );
