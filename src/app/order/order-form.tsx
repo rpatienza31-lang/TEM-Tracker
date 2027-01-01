@@ -189,6 +189,14 @@ export function OrderForm({ requireCode }: { requireCode: boolean }) {
         </Field>
       </div>
 
+      <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/30">
+        <p className="font-semibold text-amber-800 dark:text-amber-300">⏰ Paalala sa schedule</p>
+        <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
+          Huwag itapat ang submission/deadline ng order sa mismong araw ng inyong observation. Mangyaring mag-order nang
+          maaga para may sapat na oras para sa paghahanda at rebisyon bago ang inyong observation.
+        </p>
+      </div>
+
       <Field label="Type of learners" required hint="Check all that apply (at least one).">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
           {LEARNERS.map((l) => (
