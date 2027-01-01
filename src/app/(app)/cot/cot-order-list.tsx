@@ -245,6 +245,8 @@ export function CotOrderList({
   const [assignFilter, setAssignFilter] = useState<Set<AssignKey>>(new Set());
   const [typeFilter, setTypeFilter] = useState<"all" | "rush" | "regular">("all");
   const [dateFilter, setDateFilter] = useState("");
+  // Show only orders that are approved but not yet sent to the customer.
+  const [onlyForSending, setOnlyForSending] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -273,10 +275,11 @@ export function CotOrderList({
       return next;
     });
   }
-  const anyChip = timeFilter.size > 0 || assignFilter.size > 0;
+  const anyChip = timeFilter.size > 0 || assignFilter.size > 0 || onlyForSending;
   function clearChips() {
     setTimeFilter(new Set());
     setAssignFilter(new Set());
+    setOnlyForSending(false);
   }
 
   function archiveShown(ids: string[]) {
@@ -309,11 +312,12 @@ export function CotOrderList({
     });
 
   const counts = useMemo(() => {
-    const c = { total: orders.length, overdue: 0, due2: 0, alert: 0, unclaimed: 0, none_assigned: 0, partial: 0, assigned: 0, rush: 0, regular: 0 };
+    const c = { total: orders.length, overdue: 0, due2: 0, alert: 0, unclaimed: 0, none_assigned: 0, partial: 0, assigned: 0, rush: 0, regular: 0, forSending: 0 };
     for (const o of orders) {
       if (o.priority === "overdue") c.overdue += 1;
       if (isDueWithin2(o)) c.due2 += 1;
       if (o.priority === "alert") c.alert += 1;
+      if (o.readyToSend) c.forSending += 1;
       if (isUnclaimed(o)) c.unclaimed += 1;
       if (isNoneAssigned(o)) c.none_assigned += 1;
       if (isPartlyAssigned(o)) c.partial += 1;
@@ -331,19 +335,21 @@ export function CotOrderList({
       .filter((o) => matchesAssign(o, assignFilter))
       .filter((o) => typeFilter === "all" || o.orderType === typeFilter)
       .filter((o) => !dateFilter || o.orderDate === dateFilter)
+      .filter((o) => !onlyForSending || o.readyToSend)
       .filter((o) => {
         if (!q) return true;
         return [o.customerName, o.subjectName, o.topic, o.competency, o.indicator, o.grade ? `grade ${o.grade}` : ""]
           .filter(Boolean)
           .some((field) => String(field).toLowerCase().includes(q));
       });
-  }, [orders, query, timeFilter, assignFilter, typeFilter, dateFilter]);
+  }, [orders, query, timeFilter, assignFilter, typeFilter, dateFilter, onlyForSending]);
 
   const tiles: { onClick: () => void; active: boolean; label: string; value: number; className: string }[] = [
     { onClick: () => toggleTime("overdue"), active: timeFilter.has("overdue"), label: "Overdue", value: counts.overdue, className: "text-red-600" },
     { onClick: () => toggleTime("due2"), active: timeFilter.has("due2"), label: "Due within 2 days", value: counts.due2, className: "text-red-500" },
     { onClick: () => toggleTime("alert"), active: timeFilter.has("alert"), label: "Due within 3 days", value: counts.alert, className: "text-amber-500" },
     { onClick: () => { toggleAssign("none_assigned"); }, active: assignFilter.has("none_assigned"), label: "No editor yet", value: counts.none_assigned, className: "text-foreground" },
+    { onClick: () => setOnlyForSending((v) => !v), active: onlyForSending, label: "📤 For sending", value: counts.forSending, className: "text-indigo-600" },
   ];
 
   const assignCount = (k: AssignKey) =>
@@ -373,101 +379,8 @@ export function CotOrderList({
 
   return (
     <div className="flex flex-col gap-4">
-      {redAlertOrders.length > 0 && (
-        <div className="rounded-xl border-2 border-red-500 bg-red-50 p-3 shadow-sm dark:bg-red-950/30">
-          <div className="mb-2 flex items-center gap-2 text-sm font-bold text-red-700 dark:text-red-300">
-            🚨 Red alert — {redAlertOrders.length} customer{redAlertOrders.length === 1 ? "" : "s"} urgently waiting for files
-          </div>
-          <ul className="flex flex-col divide-y divide-red-200/70 dark:divide-red-900/50">
-            {redAlertOrders.map((o) => {
-              const pendingItems = o.items.filter((i) => i.status !== "approved");
-              return (
-                <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                  <span className="font-semibold">{o.customerName}</span>
-                  <span className="text-muted-foreground">
-                    {[o.grade ? `Grade ${o.grade}` : null, o.subjectName, o.topic].filter(Boolean).join(" · ") || "—"}
-                  </span>
-                  <Badge className={PRIORITY_BADGE[o.priority]}>{daysLabel(o.priority, o.daysLeft)}</Badge>
-                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-800">
-                    📅 Deadline {o.deadline}
-                  </span>
-                  {pendingItems.length > 0 && (
-                    <span className="flex flex-wrap gap-1">
-                      {pendingItems.map((i) => (
-                        <Badge key={i.id} variant="outline" className="border-red-300 text-xs font-normal text-red-700 dark:text-red-300">
-                          {shortType(i.type)}: {i.assigneeName ?? "Unassigned"}
-                        </Badge>
-                      ))}
-                    </span>
-                  )}
-                  {o.redAlertNote && (
-                    <span className="w-full text-xs italic text-red-700 dark:text-red-300">🚨 {o.redAlertNote}</span>
-                  )}
-                  <span className="flex items-center gap-2 text-xs">
-                    {o.redAlertByName && (
-                      <span className="text-muted-foreground">
-                        flagged by {o.redAlertByName}
-                        {o.redAlertAt ? ` · ${alertTimeFmt.format(new Date(o.redAlertAt))}` : ""}
-                      </span>
-                    )}
-                    <button type="button" onClick={() => openOrder(o.id)} className="font-medium text-primary underline hover:no-underline">
-                      Open
-                    </button>
-                    {canRedAlert && (
-                      <button type="button" onClick={() => clearAlert(o.id)} className="text-muted-foreground underline hover:text-foreground">
-                        Clear
-                      </button>
-                    )}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-
-      {/* For sending — work is approved but not yet sent to the customer. Kept
-          here so an order is never assumed delivered before the files go out. */}
-      {forSendingOrders.length > 0 && (
-        <div className="rounded-xl border-2 border-indigo-400 bg-indigo-50 p-3 shadow-sm dark:border-indigo-700 dark:bg-indigo-950/30">
-          <div className="mb-2 flex items-center gap-2 text-sm font-bold text-indigo-700 dark:text-indigo-300">
-            📤 For sending — {forSendingOrders.length} order{forSendingOrders.length === 1 ? "" : "s"} approved, hindi pa na-send sa customer
-          </div>
-          <ul className="flex flex-col divide-y divide-indigo-200/70 dark:divide-indigo-900/50">
-            {forSendingOrders.map((o) => (
-              <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                <span className="font-semibold">{o.customerName}</span>
-                <span className="text-muted-foreground">
-                  {[o.grade ? `Grade ${o.grade}` : null, o.subjectName, o.topic].filter(Boolean).join(" · ") || "—"}
-                </span>
-                <span className="flex flex-wrap gap-1">
-                  {o.items
-                    .filter((i) => i.status === "approved" || i.status === "uploaded")
-                    .map((i) => (
-                      <Badge
-                        key={i.id}
-                        variant="outline"
-                        className={
-                          i.status === "uploaded"
-                            ? "border-emerald-300 text-xs font-normal text-emerald-700 dark:text-emerald-300"
-                            : "border-indigo-300 text-xs font-normal text-indigo-700 dark:text-indigo-300"
-                        }
-                      >
-                        {shortType(i.type)}: {i.status === "uploaded" ? "✅ sent" : "⏳ to send"}
-                      </Badge>
-                    ))}
-                </span>
-                <button type="button" onClick={() => openOrder(o.id)} className="ml-auto font-medium text-primary underline hover:no-underline">
-                  Open to send
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
       {/* Priority summary — click a tile to toggle that filter */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {tiles.map((t) => (
           <button
             key={t.label}
@@ -578,6 +491,106 @@ export function CotOrderList({
         onChange={(e) => setQuery(e.target.value)}
         className="max-w-sm"
       />
+
+      {redAlertOrders.length > 0 && (
+        <div className="rounded-xl border-2 border-red-500 bg-red-50 p-3 shadow-sm dark:bg-red-950/30">
+          <div className="mb-2 flex items-center gap-2 text-sm font-bold text-red-700 dark:text-red-300">
+            🚨 Red alert — {redAlertOrders.length} customer{redAlertOrders.length === 1 ? "" : "s"} urgently waiting for files
+          </div>
+          <ul className="flex flex-col divide-y divide-red-200/70 dark:divide-red-900/50">
+            {redAlertOrders.map((o) => {
+              const pendingItems = o.items.filter((i) => i.status !== "approved");
+              return (
+                <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                  <span className="font-semibold">{o.customerName}</span>
+                  <span className="text-muted-foreground">
+                    {[o.grade ? `Grade ${o.grade}` : null, o.subjectName, o.topic].filter(Boolean).join(" · ") || "—"}
+                  </span>
+                  <Badge className={PRIORITY_BADGE[o.priority]}>{daysLabel(o.priority, o.daysLeft)}</Badge>
+                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-800">
+                    📅 Deadline {o.deadline}
+                  </span>
+                  {pendingItems.length > 0 && (
+                    <span className="flex flex-wrap gap-1">
+                      {pendingItems.map((i) => (
+                        <Badge key={i.id} variant="outline" className="border-red-300 text-xs font-normal text-red-700 dark:text-red-300">
+                          {shortType(i.type)}: {i.assigneeName ?? "Unassigned"}
+                        </Badge>
+                      ))}
+                    </span>
+                  )}
+                  {o.redAlertNote && (
+                    <span className="w-full text-xs italic text-red-700 dark:text-red-300">🚨 {o.redAlertNote}</span>
+                  )}
+                  <span className="flex items-center gap-2 text-xs">
+                    {o.redAlertByName && (
+                      <span className="text-muted-foreground">
+                        flagged by {o.redAlertByName}
+                        {o.redAlertAt ? ` · ${alertTimeFmt.format(new Date(o.redAlertAt))}` : ""}
+                      </span>
+                    )}
+                    <button type="button" onClick={() => openOrder(o.id)} className="font-medium text-primary underline hover:no-underline">
+                      Open
+                    </button>
+                    {canRedAlert && (
+                      <button type="button" onClick={() => clearAlert(o.id)} className="text-muted-foreground underline hover:text-foreground">
+                        Clear
+                      </button>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {/* For sending — work is approved but not yet sent to the customer. Kept
+          here so an order is never assumed delivered before the files go out. */}
+      {forSendingOrders.length > 0 && (
+        <div className="rounded-xl border-2 border-indigo-400 bg-indigo-50 p-3 shadow-sm dark:border-indigo-700 dark:bg-indigo-950/30">
+          <div className="mb-2 flex items-center justify-between gap-2 text-sm font-bold text-indigo-700 dark:text-indigo-300">
+            <span>📤 For sending — {forSendingOrders.length} order{forSendingOrders.length === 1 ? "" : "s"} approved, hindi pa na-send sa customer</span>
+            <button
+              type="button"
+              onClick={() => setOnlyForSending((v) => !v)}
+              className="rounded-full border border-indigo-400 px-2 py-0.5 text-xs font-medium hover:bg-indigo-100 dark:hover:bg-indigo-900/40"
+            >
+              {onlyForSending ? "Show all orders" : "Filter to these"}
+            </button>
+          </div>
+          <ul className="flex flex-col divide-y divide-indigo-200/70 dark:divide-indigo-900/50">
+            {forSendingOrders.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                <span className="font-semibold">{o.customerName}</span>
+                <span className="text-muted-foreground">
+                  {[o.grade ? `Grade ${o.grade}` : null, o.subjectName, o.topic].filter(Boolean).join(" · ") || "—"}
+                </span>
+                <span className="flex flex-wrap gap-1">
+                  {o.items
+                    .filter((i) => i.status === "approved" || i.status === "uploaded")
+                    .map((i) => (
+                      <Badge
+                        key={i.id}
+                        variant="outline"
+                        className={
+                          i.status === "uploaded"
+                            ? "border-emerald-300 text-xs font-normal text-emerald-700 dark:text-emerald-300"
+                            : "border-indigo-300 text-xs font-normal text-indigo-700 dark:text-indigo-300"
+                        }
+                      >
+                        {shortType(i.type)}: {i.status === "uploaded" ? "✅ sent" : "⏳ to send"}
+                      </Badge>
+                    ))}
+                </span>
+                <button type="button" onClick={() => openOrder(o.id)} className="ml-auto font-medium text-primary underline hover:no-underline">
+                  Open to send
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
