@@ -848,6 +848,7 @@ export function CotOrderList({
                         canClaim={canClaim}
                         editors={editors}
                         orderDeadline={o.deadline}
+                        dlpFileUrl={o.items.find((i) => i.type === "COT_DLP")?.fileUrl ?? null}
                       />
                     ))}
                   </div>

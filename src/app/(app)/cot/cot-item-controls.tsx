@@ -29,6 +29,7 @@ export function CotItemControls({
   canClaim,
   editors,
   orderDeadline,
+  dlpFileUrl,
 }: {
   item: Item;
   isAdmin: boolean;
@@ -36,6 +37,9 @@ export function CotItemControls({
   canClaim: boolean;
   editors: EditorOption[];
   orderDeadline: string;
+  /** File link submitted by the DLP editor on the same order. Shown on the PPT
+      card so the PPT editor / admin can open the shared folder. */
+  dlpFileUrl?: string | null;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +68,11 @@ export function CotItemControls({
       {item.fileUrl && (
         <a href={item.fileUrl} target="_blank" rel="noopener" className="text-xs text-accent underline">
           View file
+        </a>
+      )}
+      {item.type === "COT_PPT" && dlpFileUrl && dlpFileUrl !== item.fileUrl && (
+        <a href={dlpFileUrl} target="_blank" rel="noopener" className="text-xs text-indigo-600 underline dark:text-indigo-400">
+          📎 DLP file link (upload PPT here)
         </a>
       )}
 

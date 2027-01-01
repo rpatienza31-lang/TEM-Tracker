@@ -97,14 +97,26 @@ export default async function MyWorkPage() {
               <TableRow key={item.id}>
                 <TableCell>{item.customerName}</TableCell>
                 <TableCell>{[item.subjectName, item.topic].filter(Boolean).join(" · ") || "—"}</TableCell>
-                <TableCell>{DELIVERABLE_TYPE_LABELS[item.type]}</TableCell>
+                <TableCell>
+                  {DELIVERABLE_TYPE_LABELS[item.type]}
+                  {item.type === "COT_PPT" && item.dlpFileUrl && (
+                    <a
+                      href={item.dlpFileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-0.5 block text-xs text-primary underline hover:no-underline"
+                    >
+                      📎 DLP link
+                    </a>
+                  )}
+                </TableCell>
                 <TableCell>
                   <StatusBadge status={item.status} overdue={isOverdue(item.deadline, item.status)} />
                 </TableCell>
                 <TableCell>{item.deadline}</TableCell>
                 <TableCell>
                   {item.status === "claimed" || item.status === "revision" ? (
-                    <CotSubmitDialog itemId={item.id} />
+                    <CotSubmitDialog itemId={item.id} itemType={item.type} dlpFileUrl={item.dlpFileUrl} />
                   ) : (
                     <span className="text-sm text-muted-foreground">Submitted — awaiting review</span>
                   )}

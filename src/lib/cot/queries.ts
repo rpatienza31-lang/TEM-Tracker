@@ -15,6 +15,9 @@ export type MyCotItem = {
   lessonFor: string | null;
   deadline: string;
   orderType: "rush" | "regular";
+  /** File link submitted by the COT (DLP) editor on the same order, if any.
+      The PPT editor uploads their work into this same folder/link. */
+  dlpFileUrl: string | null;
 };
 
 export type CotReviewItem = {
@@ -76,6 +79,7 @@ export async function getCotItemsInRevision(): Promise<CotReviewItem[]> {
 /** COT deliverables assigned to a user, filtered by status, soonest deadline first. */
 export async function getMyCotItems(userId: string, statuses: ItemStatus[]): Promise<MyCotItem[]> {
   if (statuses.length === 0) return [];
+  const dlp = aliasedTable(customOrderItems, "dlp");
   const rows = await db
     .select({
       id: customOrderItems.id,
@@ -87,9 +91,11 @@ export async function getMyCotItems(userId: string, statuses: ItemStatus[]): Pro
       lessonFor: customOrders.lessonFor,
       deadline: customOrders.deadline,
       orderType: customOrders.orderType,
+      dlpFileUrl: dlp.fileUrl,
     })
     .from(customOrderItems)
     .innerJoin(customOrders, eq(customOrders.id, customOrderItems.orderId))
+    .leftJoin(dlp, and(eq(dlp.orderId, customOrderItems.orderId), eq(dlp.type, "COT_DLP")))
     .where(and(eq(customOrderItems.assigneeId, userId), inArray(customOrderItems.status, statuses)))
     .orderBy(asc(customOrders.deadline));
   return rows;
