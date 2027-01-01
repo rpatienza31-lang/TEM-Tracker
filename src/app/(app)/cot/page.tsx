@@ -4,7 +4,7 @@ import { and, asc, eq, ne } from "drizzle-orm";
 import { requireEditorialUser } from "@/lib/auth";
 import { db } from "@/db/client";
 import { users } from "@/db/schema";
-import { getActiveCotOrders, getCompletedCotOrders } from "@/lib/cot/queries";
+import { getActiveCotOrders, getCompletedCotOrders, getLibraryMatches } from "@/lib/cot/queries";
 import { cn } from "@/lib/utils";
 import { CotOrderList } from "./cot-order-list";
 import { CompletedCotList } from "./completed-cot-list";
@@ -33,6 +33,10 @@ export default async function CotOrdersPage({ searchParams }: { searchParams: Pr
           .orderBy(asc(users.fullName))
       : Promise.resolve([]),
   ]);
+
+  // Flag open orders whose topic/competency is already a finished lesson in the
+  // Available Library, so staff can reuse it instead of making a new one.
+  const libraryMatches = view === "open" ? await getLibraryMatches(orders) : {};
 
   return (
     <div className="flex flex-col gap-6">
@@ -75,6 +79,7 @@ export default async function CotOrdersPage({ searchParams }: { searchParams: Pr
             isOwner={isOwner}
             canClaim={canClaim}
             canRedAlert={canRedAlert}
+            libraryMatches={libraryMatches}
           />
         </>
       ) : (

@@ -417,3 +417,37 @@ export async function getCotLibrary(): Promise<CotLibraryOrder[]> {
     };
   });
 }
+
+/** Whether an active order's topic/competency already exists in the library. */
+export type LibraryMatch = { byTopic: boolean; byCompetency: boolean };
+
+const normKey = (s: string | null) =>
+  (s ?? "").toLowerCase().replace(/\s+/g, " ").trim().replace(/[.,;:]+$/, "");
+
+/**
+ * For each given order id, flags whether a FINISHED lesson with the same grade
+ * and the same topic (or competency) already exists in the Available Library —
+ * so staff can reuse/align it instead of making a new one from scratch. Matching
+ * is per grade and case/space-insensitive.
+ */
+export async function getLibraryMatches(
+  orders: { id: string; grade: number | null; topic: string | null; competency: string | null }[],
+): Promise<Record<string, LibraryMatch>> {
+  if (orders.length === 0) return {};
+  const library = await getCotLibrary();
+  const libTopics = new Set<string>();
+  const libComps = new Set<string>();
+  for (const l of library) {
+    const g = l.grade ?? "";
+    if (l.topic) libTopics.add(`${g}::${normKey(l.topic)}`);
+    if (l.competency) libComps.add(`${g}::${normKey(l.competency)}`);
+  }
+  const out: Record<string, LibraryMatch> = {};
+  for (const o of orders) {
+    const g = o.grade ?? "";
+    const byTopic = !!o.topic && libTopics.has(`${g}::${normKey(o.topic)}`);
+    const byCompetency = !!o.competency && libComps.has(`${g}::${normKey(o.competency)}`);
+    if (byTopic || byCompetency) out[o.id] = { byTopic, byCompetency };
+  }
+  return out;
+}

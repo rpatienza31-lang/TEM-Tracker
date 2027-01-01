@@ -232,6 +232,7 @@ export function CotOrderList({
   isOwner,
   canClaim,
   canRedAlert,
+  libraryMatches = {},
 }: {
   orders: CotOrderView[];
   editors: EditorOption[];
@@ -239,6 +240,7 @@ export function CotOrderList({
   isOwner: boolean;
   canClaim: boolean;
   canRedAlert: boolean;
+  libraryMatches?: Record<string, { byTopic: boolean; byCompetency: boolean }>;
 }) {
   const [query, setQuery] = useState("");
   const [timeFilter, setTimeFilter] = useState<Set<TimeKey>>(new Set());
@@ -732,6 +734,21 @@ export function CotOrderList({
                       {o.lessonFor}
                     </Badge>
                   )}
+                  {libraryMatches[o.id] && (
+                    <Badge
+                      className="bg-amber-500 text-white ring-1 ring-amber-600"
+                      title={`Same ${[libraryMatches[o.id].byTopic && "topic", libraryMatches[o.id].byCompetency && "competency"]
+                        .filter(Boolean)
+                        .join(" & ")} already finished in the Available Library`}
+                    >
+                      📚 Nasa library na
+                      {libraryMatches[o.id].byTopic && libraryMatches[o.id].byCompetency
+                        ? ""
+                        : libraryMatches[o.id].byTopic
+                          ? " (topic)"
+                          : " (competency)"}
+                    </Badge>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <RedAlertControl order={o} canRedAlert={canRedAlert} />
@@ -750,6 +767,15 @@ export function CotOrderList({
               <p className={`text-muted-foreground ${isOpen ? "text-base" : "text-sm"}`}>
                 {[o.grade ? `Grade ${o.grade}` : null, o.subjectName, o.topic].filter(Boolean).join(" · ") || "—"}
               </p>
+              {libraryMatches[o.id] && (
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                  📚 May tapos nang katulad nito sa{" "}
+                  <a href="/cot/library" onClick={(e) => e.stopPropagation()} className="underline hover:no-underline">
+                    Available Library
+                  </a>{" "}
+                  — pwedeng i-reuse o i-align imbes na gumawa ng bago.
+                </p>
+              )}
               {/* Who's on it — at a glance, without expanding. */}
               <div className="flex flex-wrap gap-1.5 pt-0.5">
                 {o.items.map((it) => (
