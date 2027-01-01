@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { type CotOrderView } from "@/lib/cot/queries";
 import { type PriorityLevel } from "@/lib/cot/deadline";
 import { CotItemControls, type EditorOption } from "./cot-item-controls";
-import { archiveCotOrdersAction, setCotRedAlertAction } from "./actions";
+import { archiveCotOrdersAction, sendAllCotFilesAction, setCotRedAlertAction } from "./actions";
 import { CotOrderEdit } from "./cot-order-edit";
 
 const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
@@ -224,6 +224,41 @@ const matchesAssign = (o: CotOrderView, keys: Set<AssignKey>) =>
   [...keys].some((k) =>
     k === "none_assigned" ? isNoneAssigned(o) : k === "partial" ? isPartlyAssigned(o) : isFullyAssigned(o),
   );
+
+/**
+ * Sends ONE email for both approved deliverables (DLP + PPT) of an order and marks
+ * them sent — shown when both are ready at the same time, so the customer gets a
+ * single "files ready" email instead of two separate ones.
+ */
+function SendAllFilesButton({ orderId }: { orderId: string }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="mb-3 rounded-lg border-2 border-emerald-400 bg-emerald-50 p-3 dark:border-emerald-700 dark:bg-emerald-950/30">
+      <p className="mb-2 text-sm font-medium text-emerald-800 dark:text-emerald-300">
+        ✅ Handa na ang DLP at PPT — pwede nang isang email na lang ang ipadala.
+      </p>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={(e) => {
+          e.stopPropagation();
+          setError(null);
+          startTransition(async () => {
+            const res = await sendAllCotFilesAction(orderId);
+            if (res.ok) router.refresh();
+            else setError(res.message ?? "Could not send.");
+          });
+        }}
+        className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+      >
+        {pending ? "Sending…" : "📧 Send both (DLP + PPT) to customer"}
+      </button>
+      {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+    </div>
+  );
+}
 
 export function CotOrderList({
   orders,
@@ -863,6 +898,9 @@ export function CotOrderList({
                 )}
 
                 <div>
+                  {isAdmin && o.items.filter((i) => i.status === "approved").length >= 2 && (
+                    <SendAllFilesButton orderId={o.id} />
+                  )}
                   <p className="mb-2 text-sm font-medium text-muted-foreground">Editors &amp; deadlines</p>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {o.items.map((item) => (

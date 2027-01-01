@@ -563,11 +563,13 @@ function customerEmailOf(order: { customerEmail: string | null; notes: string | 
   return m ? m[0] : null;
 }
 
-function cotDeliveryEmailHtml(opts: { customerName: string; link: string; isPpt: boolean }): string {
-  const { customerName, link, isPpt } = opts;
-  const body = isPpt
-    ? `<p>The <strong>PowerPoint (PPT)</strong> has now been uploaded to the same link as your DLP:</p>`
-    : `<p>Here is the file for your order. Kindly <strong>wait for the PPT to be uploaded</strong> — it will be added to the same link below.</p>`;
+function cotDeliveryEmailHtml(opts: { customerName: string; link: string; isPpt: boolean; both?: boolean }): string {
+  const { customerName, link, isPpt, both } = opts;
+  const body = both
+    ? `<p>Here are the files for your order — both the <strong>DLP and PPT</strong> are ready in the link below.</p>`
+    : isPpt
+      ? `<p>The <strong>PowerPoint (PPT)</strong> has now been uploaded to the same link as your DLP:</p>`
+      : `<p>Here is the file for your order. Kindly <strong>wait for the PPT to be uploaded</strong> — it will be added to the same link below.</p>`;
   return `
 <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0f172a;">
   <p>Hi ${customerName},</p>
@@ -616,5 +618,40 @@ export async function sendCotFilesToCustomer(itemId: string, actor: CotActor): P
     .update(customOrderItems)
     .set({ status: "uploaded", uploadedAt: new Date(), uploadedBy: actor.id, updatedAt: new Date() })
     .where(eq(customOrderItems.id, itemId));
+  return { ok: true };
+}
+
+/**
+ * Sends ONE email covering every approved deliverable of an order (DLP + PPT) and
+ * marks them all sent — for when both are ready at the same time, so the customer
+ * gets a single "your files are ready" email instead of two. Admin only.
+ */
+export async function sendAllCotFilesToCustomer(orderId: string, actor: CotActor): Promise<CotResult> {
+  if (!isAdmin(actor.role)) return { ok: false, message: "Only owners and admins can send files." };
+
+  const [order] = await db.select().from(customOrders).where(eq(customOrders.id, orderId)).limit(1);
+  if (!order) return { ok: false, message: "Order not found." };
+
+  const to = customerEmailOf(order);
+  if (!to) return { ok: false, message: "No customer email on this order. Add it in the order details first." };
+
+  const siblings = await db.select().from(customOrderItems).where(eq(customOrderItems.orderId, orderId));
+  const approved = siblings.filter((s) => s.status === "approved");
+  if (approved.length === 0) return { ok: false, message: "No approved deliverable to send." };
+
+  const dlp = siblings.find((s) => s.type === "COT_DLP" || s.type === "DLP");
+  const link = (dlp?.fileUrl || approved[0].fileUrl || "").trim();
+  if (!link) return { ok: false, message: "No file link attached yet. Attach the DLP link first." };
+
+  const subject = `Your lesson files — ${order.subjectName ?? "TEM"}${order.topic ? ` · ${order.topic}` : ""}`;
+  const html = cotDeliveryEmailHtml({ customerName: order.customerName, link, isPpt: false, both: true });
+
+  const res = await sendMail({ to, subject, html, account: "customer" });
+  if (!res.ok) return { ok: false, message: `Could not send the email: ${res.message ?? "unknown error"}` };
+
+  await db
+    .update(customOrderItems)
+    .set({ status: "uploaded", uploadedAt: new Date(), uploadedBy: actor.id, updatedAt: new Date() })
+    .where(and(eq(customOrderItems.orderId, orderId), eq(customOrderItems.status, "approved")));
   return { ok: true };
 }

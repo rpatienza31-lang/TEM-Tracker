@@ -15,6 +15,7 @@ import {
   markCotItemSent,
   unmarkCotItemSent,
   sendCotFilesToCustomer,
+  sendAllCotFilesToCustomer,
   releaseCotItem,
   requestCotRevisionItem,
   setCotItemFileLink,
@@ -301,6 +302,17 @@ export async function unmarkCotSentAction(itemId: string): Promise<CotResult> {
 export async function sendCotFilesAction(itemId: string): Promise<CotResult> {
   const user = await requireUser();
   const result = await sendCotFilesToCustomer(itemId, actorOf(user));
+  if (result.ok) {
+    revalidatePath("/cot");
+    revalidatePath("/cot/library");
+  }
+  return result;
+}
+
+/** Sends one email for ALL approved deliverables of an order and marks them sent. */
+export async function sendAllCotFilesAction(orderId: string): Promise<CotResult> {
+  const user = await requireUser();
+  const result = await sendAllCotFilesToCustomer(orderId, actorOf(user));
   if (result.ok) {
     revalidatePath("/cot");
     revalidatePath("/cot/library");
