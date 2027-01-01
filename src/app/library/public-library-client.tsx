@@ -25,6 +25,7 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
   const term = params.get("term") ?? "all";
   const grade = params.get("grade") ?? "all";
   const subject = params.get("subject") ?? "all";
+  const week = params.get("week") ?? "all";
   const lessonFor = params.get("for") ?? "all";
   const q = params.get("q") ?? "";
 
@@ -48,6 +49,12 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
     () => [...new Set(lessons.map((l) => l.grade).filter((g): g is number => g != null))].sort((a, b) => a - b),
     [lessons],
   );
+
+  // Distinct weeks, sorted numerically (they come from the order form as "1".."14").
+  const weeks = useMemo(() => {
+    const present = new Set(lessons.map((l) => (l.week ?? "").trim()).filter(Boolean));
+    return [...present].sort((a, b) => (Number(a) || 0) - (Number(b) || 0) || a.localeCompare(b));
+  }, [lessons]);
 
   // Distinct "Lesson for" values (Demo / Reclass / RQA / …), in stable order.
   const lessonForOptions = useMemo(() => {
@@ -78,13 +85,14 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
       if (term !== "all" && l.termName !== term) return false;
       if (grade !== "all" && String(l.grade) !== grade) return false;
       if (subject !== "all" && subjectClusters.keyOf.get((l.subjectName ?? "").trim()) !== subject) return false;
+      if (week !== "all" && (l.week ?? "").trim() !== week) return false;
       if (lessonFor !== "all" && (l.lessonFor ?? "").trim().toLowerCase() !== lessonFor) return false;
       if (!query) return true;
       return [l.subjectName, l.topic, l.competency, l.indicator, l.grade ? `grade ${l.grade}` : ""]
         .filter(Boolean)
         .some((f) => String(f).toLowerCase().includes(query));
     });
-  }, [lessons, term, grade, subject, lessonFor, q, subjectClusters]);
+  }, [lessons, term, grade, subject, week, lessonFor, q, subjectClusters]);
 
   const groups = useMemo(() => {
     const byTerm = new Map<string, Group>();
@@ -106,7 +114,8 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
     return arr;
   }, [filtered]);
 
-  const anyFilter = term !== "all" || grade !== "all" || subject !== "all" || lessonFor !== "all" || q.trim() !== "";
+  const anyFilter =
+    term !== "all" || grade !== "all" || subject !== "all" || week !== "all" || lessonFor !== "all" || q.trim() !== "";
 
   const selectClass = "h-10 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900";
 
@@ -153,6 +162,16 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
               </option>
             ))}
           </select>
+          {weeks.length > 0 && (
+            <select value={week} onChange={(e) => setParam("week", e.target.value)} className={selectClass} aria-label="Filter by week">
+              <option value="all">All weeks</option>
+              {weeks.map((w) => (
+                <option key={w} value={w}>
+                  Week {w}
+                </option>
+              ))}
+            </select>
+          )}
           {lessonForOptions.length > 0 && (
             <select value={lessonFor} onChange={(e) => setParam("for", e.target.value)} className={selectClass} aria-label="Filter by lesson for">
               <option value="all">All types</option>
@@ -195,6 +214,7 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
                   <tr>
                     <th className="px-3 py-2 font-semibold">Grade</th>
                     <th className="px-3 py-2 font-semibold">Subject</th>
+                    <th className="px-3 py-2 font-semibold">Week</th>
                     <th className="px-3 py-2 font-semibold">Topic / Competency</th>
                     <th className="px-3 py-2 font-semibold">Type</th>
                   </tr>
@@ -206,6 +226,7 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
                         {l.grade != null ? `Grade ${l.grade}` : "—"}
                       </td>
                       <td className="px-3 py-2 text-slate-700">{l.subjectName ?? "—"}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-700">{l.week ? `Week ${l.week}` : "—"}</td>
                       <td className="px-3 py-2 text-slate-800">
                         <div className="font-medium">{l.topic ?? l.competency ?? "—"}</div>
                         {l.topic && l.competency && <div className="text-xs text-slate-500">{l.competency}</div>}

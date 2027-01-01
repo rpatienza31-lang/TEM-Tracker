@@ -345,6 +345,9 @@ export type PublicCotLesson = {
   competency: string | null;
   indicator: string | null;
   lessonFor: string | null;
+  /** Week number the customer chose on the order form. Stored in the order's
+      notes ("Week: N"), so we parse it out for the public filter. */
+  week: string | null;
 };
 
 /**
@@ -354,17 +357,22 @@ export type PublicCotLesson = {
  */
 export async function getPublicCotLibrary(): Promise<PublicCotLesson[]> {
   const orders = await getCotLibrary();
-  return orders.map((o) => ({
-    id: o.id,
-    termName: o.termName,
-    termSortKey: o.termSortKey,
-    grade: o.grade,
-    subjectName: o.subjectName,
-    topic: o.topic,
-    competency: o.competency,
-    indicator: o.indicator,
-    lessonFor: o.lessonFor,
-  }));
+  return orders.map((o) => {
+    // Week has no dedicated column — it's folded into notes as "Week: N".
+    const weekMatch = o.notes?.match(/Week:\s*([^\n]+)/i);
+    return {
+      id: o.id,
+      termName: o.termName,
+      termSortKey: o.termSortKey,
+      grade: o.grade,
+      subjectName: o.subjectName,
+      topic: o.topic,
+      competency: o.competency,
+      indicator: o.indicator,
+      lessonFor: o.lessonFor,
+      week: weekMatch ? weekMatch[1].trim() : null,
+    };
+  });
 }
 
 /**
