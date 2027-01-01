@@ -208,7 +208,36 @@ export function PublicLibraryClient({ lessons }: { lessons: PublicCotLesson[] })
         {groups.map((g) => (
           <section key={g.term} className="flex flex-col gap-2">
             <h2 className="text-sm font-bold uppercase tracking-wide text-teal-700">{g.term}</h2>
-            <div className="overflow-hidden rounded-xl border border-slate-200">
+
+            {/* Mobile: stacked cards so nothing gets clipped on the right. */}
+            <div className="flex flex-col gap-3 sm:hidden">
+              {g.lessons.map((l) => (
+                <div key={l.id} className="rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="text-xs font-semibold text-slate-600">
+                      {l.grade != null ? `Grade ${l.grade}` : "—"}
+                      {l.subjectName ? ` · ${l.subjectName}` : ""}
+                      {l.week ? ` · Week ${l.week}` : ""}
+                    </div>
+                    {l.lessonFor && (
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${lessonForClass(l.lessonFor)}`}>
+                        {l.lessonFor}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 break-words font-medium text-slate-800">{l.topic ?? l.competency ?? "—"}</div>
+                  {l.topic && l.competency && <div className="mt-0.5 break-words text-xs text-slate-500">{l.competency}</div>}
+                  {l.indicator && (
+                    <div className="mt-1.5 inline-block break-words rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                      🎯 Indicator: {l.indicator}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop/tablet: full table. */}
+            <div className="hidden overflow-hidden rounded-xl border border-slate-200 sm:block">
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
