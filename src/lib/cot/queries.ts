@@ -363,10 +363,16 @@ export async function getPublicCotLibrary(): Promise<PublicCotLesson[]> {
     // line (Google Form intake), so capture only the week NUMBER, not the rest of
     // the line.
     const weekMatch = o.notes?.match(/Week:?\s*(\d+)/i);
+    // Group by the TERM the customer actually chose on the form ("Term: N" in
+    // notes), not the term guessed from the order date — a customer can order a
+    // Term 3 lesson any time. Fall back to the date-derived term when absent.
+    const termMatch = o.notes?.match(/Term:\s*([^\n|]+)/i);
+    const formTerm = termMatch ? termMatch[1].trim() : null;
+    const formTermNum = formTerm?.match(/(\d+)/)?.[1] ?? null;
     return {
       id: o.id,
-      termName: o.termName,
-      termSortKey: o.termSortKey,
+      termName: formTerm || o.termName,
+      termSortKey: formTermNum ?? o.termSortKey,
       grade: o.grade,
       subjectName: o.subjectName,
       topic: o.topic,
