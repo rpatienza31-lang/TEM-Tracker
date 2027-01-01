@@ -336,7 +336,11 @@ export async function submitCotItem(itemId: string, actor: CotActor, fileUrl: st
   if (!fileUrl?.trim()) return { ok: false, message: "A file link is required to submit." };
   const [item] = await db.select().from(customOrderItems).where(eq(customOrderItems.id, itemId)).limit(1);
   if (!item) return { ok: false, message: "Item not found." };
-  if (item.assigneeId !== actor.id) return { ok: false, message: "Only the assignee can submit this item." };
+  // The assignee submits their own work; an admin/owner may also attach the link
+  // on the editor's behalf (the assignee — and thus the points — is unchanged).
+  if (item.assigneeId !== actor.id && !isAdmin(actor.role)) {
+    return { ok: false, message: "Only the assignee or an admin can submit this item." };
+  }
   if (item.status !== "claimed" && item.status !== "revision") {
     return { ok: false, message: "Only a claimed item can be submitted." };
   }
