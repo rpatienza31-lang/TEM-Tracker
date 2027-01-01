@@ -17,6 +17,7 @@ import {
   sendCotFilesToCustomer,
   releaseCotItem,
   requestCotRevisionItem,
+  setCotItemFileLink,
   setCotOrderType,
   setCotRedAlert,
   submitCotItem,
@@ -82,6 +83,20 @@ export async function archiveCotOrdersAction(orderIds: string[]): Promise<{ ok: 
     revalidatePath("/review");
   }
   return { ok: true, done };
+}
+
+/**
+ * Admin attaches/updates the file link on a deliverable without changing its
+ * status — for back-filling links on older finished orders.
+ */
+export async function setCotFileLinkAction(itemId: string, fileUrl: string): Promise<CotResult> {
+  const user = await requireUser();
+  const result = await setCotItemFileLink(itemId, actorOf(user), fileUrl);
+  if (result.ok) {
+    revalidatePath("/cot");
+    revalidatePath("/cot/library");
+  }
+  return result;
 }
 
 /** Owner force-completes one COT deliverable (DLP or PPT) directly — no points. */

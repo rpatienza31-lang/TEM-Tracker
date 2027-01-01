@@ -352,6 +352,23 @@ export async function submitCotItem(itemId: string, actor: CotActor, fileUrl: st
   return { ok: true };
 }
 
+/**
+ * Admin-only: attach or update the file link on a COT deliverable WITHOUT changing
+ * its status, assignee, or points. For back-filling links on older/finished orders
+ * that were completed before editors started attaching links — so the file shows
+ * up in the Available Library and can be sent to the customer.
+ */
+export async function setCotItemFileLink(itemId: string, actor: CotActor, fileUrl: string): Promise<CotResult> {
+  if (!isAdmin(actor.role)) return { ok: false, message: "Only owners and admins can attach a file link." };
+  const [item] = await db.select().from(customOrderItems).where(eq(customOrderItems.id, itemId)).limit(1);
+  if (!item) return { ok: false, message: "Item not found." };
+  await db
+    .update(customOrderItems)
+    .set({ fileUrl: fileUrl.trim() || null, updatedAt: new Date() })
+    .where(eq(customOrderItems.id, itemId));
+  return { ok: true };
+}
+
 /** Approves a submitted item and awards its points into the assignee's quota cycle (admin only). */
 export async function approveCotItem(itemId: string, actor: CotActor): Promise<CotResult> {
   if (!isAdmin(actor.role)) return { ok: false, message: "Only owners and admins can approve." };

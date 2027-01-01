@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { STATUS_BADGE_CLASS, STATUS_LABELS, DELIVERABLE_TYPE_LABELS, type ItemStatus, type DeliverableType } from "@/lib/constants";
 import { setCotItemScheduleAction } from "@/lib/work-items/actions";
-import { approveCotAction, assignCotAction, backjobCotAction, claimCotAction, markCotItemDoneAction, markCotSentAction, releaseCotAction, sendCotFilesAction, submitCotAction, unapproveCotAction, unmarkCotSentAction } from "./actions";
+import { approveCotAction, assignCotAction, backjobCotAction, claimCotAction, markCotItemDoneAction, markCotSentAction, releaseCotAction, sendCotFilesAction, setCotFileLinkAction, submitCotAction, unapproveCotAction, unmarkCotSentAction } from "./actions";
 
 type Item = {
   id: string;
@@ -44,6 +44,8 @@ export function CotItemControls({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [fileUrl, setFileUrl] = useState("");
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [attachUrl, setAttachUrl] = useState(item.fileUrl ?? "");
   const [assignTo, setAssignTo] = useState("");
   const [backjobOpen, setBackjobOpen] = useState(false);
   const [backjobDate, setBackjobDate] = useState(orderDeadline);
@@ -74,6 +76,50 @@ export function CotItemControls({
         <a href={dlpFileUrl} target="_blank" rel="noopener" className="text-xs text-indigo-600 underline dark:text-indigo-400">
           📎 DLP file link (upload PPT here)
         </a>
+      )}
+
+      {/* Admin back-fill: attach/update the file link on any deliverable (esp.
+          older finished ones) without changing its status, assignee, or points. */}
+      {isAdmin && status !== "claimed" && status !== "revision" && (
+        <div className="flex flex-col gap-1">
+          {!attachOpen ? (
+            <button
+              type="button"
+              onClick={() => {
+                setAttachUrl(item.fileUrl ?? "");
+                setAttachOpen(true);
+              }}
+              className="self-start text-xs font-medium text-primary underline hover:no-underline"
+            >
+              📎 {item.fileUrl ? "Edit file link" : "Attach file link"}
+            </button>
+          ) : (
+            <div className="flex w-full flex-col gap-1">
+              <Input
+                placeholder="Paste file link (Google Drive, etc.)"
+                value={attachUrl}
+                onChange={(e) => setAttachUrl(e.target.value)}
+                className="h-8"
+              />
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => run(async () => {
+                    const r = await setCotFileLinkAction(item.id, attachUrl.trim());
+                    if (r.ok) setAttachOpen(false);
+                    return r;
+                  })}
+                >
+                  Save link
+                </Button>
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => setAttachOpen(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {isAdmin && (
