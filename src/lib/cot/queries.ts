@@ -239,7 +239,10 @@ async function loadOrders(orderRows: (typeof customOrders.$inferSelect)[]): Prom
       competency: o.competency,
       indicator: o.indicator,
       lessonFor: o.lessonFor,
-      customerEmail: o.customerEmail,
+      // Older orders (and Google-Form intakes) kept the customer's email only in
+      // the folded notes ("Email: ..."), so fall back to that when the dedicated
+      // column is empty — otherwise the card wrongly shows "none".
+      customerEmail: o.customerEmail?.trim() || o.notes?.match(/[\w.+-]+@[\w-]+\.[\w.-]+/)?.[0] || null,
       notes: o.notes,
       payment: o.payment,
       orderType: o.orderType,
