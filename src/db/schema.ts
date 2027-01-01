@@ -434,6 +434,8 @@ export const customOrders = pgTable("custom_orders", {
   indicator: text("indicator"),
   // "Lesson For" from the order form — typically "Reclass" or "Demo".
   lessonFor: text("lesson_for"),
+  // Customer's email, where the finished files are sent.
+  customerEmail: text("customer_email"),
   notes: text("notes"),
   payment: numeric("payment", { precision: 10, scale: 2 }),
   orderType: orderType("order_type").notNull().default("regular"),

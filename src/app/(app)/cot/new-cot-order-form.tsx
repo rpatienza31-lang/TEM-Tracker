@@ -66,6 +66,9 @@ export function NewCotOrderForm() {
             <Field label="Indicator">
               <Input name="indicator" placeholder="Optional" />
             </Field>
+            <Field label="Customer email (for sending files)">
+              <Input name="customerEmail" type="email" placeholder="e.g. customer@gmail.com" />
+            </Field>
             <Field label="Notes" className="sm:col-span-2">
               <Input name="notes" placeholder="Optional" />
             </Field>

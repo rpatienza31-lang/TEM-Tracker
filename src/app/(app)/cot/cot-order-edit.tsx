@@ -19,6 +19,7 @@ type Order = {
   lessonFor: string | null;
   deadline: string;
   customerName: string;
+  customerEmail: string | null;
 };
 
 export function CotOrderEdit({ order }: { order: Order }) {
@@ -32,6 +33,7 @@ export function CotOrderEdit({ order }: { order: Order }) {
   const [competency, setCompetency] = useState(order.competency ?? "");
   const [indicator, setIndicator] = useState(order.indicator ?? "");
   const [lessonFor, setLessonFor] = useState(order.lessonFor ?? "");
+  const [customerEmail, setCustomerEmail] = useState(order.customerEmail ?? "");
   const [deadline, setDeadline] = useState(order.deadline);
   const [workKind, setWorkKind] = useState<"new" | "align">(order.workKind);
 
@@ -147,6 +149,19 @@ export function CotOrderEdit({ order }: { order: Order }) {
             />
           </div>
           <div className="flex flex-col gap-1">
+            <Label className="text-xs" htmlFor={`email-${order.id}`}>
+              Customer email
+            </Label>
+            <Input
+              id={`email-${order.id}`}
+              type="email"
+              value={customerEmail}
+              onChange={(e) => setCustomerEmail(e.target.value)}
+              placeholder="customer@gmail.com"
+              className="h-8 w-56"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
             <Label className="text-xs" htmlFor={`lessonfor-${order.id}`}>
               Lesson For
             </Label>
@@ -203,6 +218,7 @@ export function CotOrderEdit({ order }: { order: Order }) {
                   customerName.trim(),
                   competency.trim() || null,
                   indicator.trim() || null,
+                  customerEmail.trim() || null,
                 ),
               )
             }

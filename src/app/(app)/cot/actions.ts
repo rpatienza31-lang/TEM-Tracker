@@ -14,6 +14,7 @@ import {
   markCotItemDone,
   markCotItemSent,
   unmarkCotItemSent,
+  sendCotFilesToCustomer,
   releaseCotItem,
   requestCotRevisionItem,
   setCotOrderType,
@@ -120,6 +121,7 @@ export async function createCotOrderAction(_prev: NewCotState, formData: FormDat
     competency: String(formData.get("competency") ?? "").trim() || null,
     indicator: String(formData.get("indicator") ?? "").trim() || null,
     lessonFor: lessonForRaw || null,
+    customerEmail: String(formData.get("customerEmail") ?? "").trim() || null,
     notes: String(formData.get("notes") ?? "").trim() || null,
     orderType: (String(formData.get("orderType") ?? "regular") as OrderType) === "rush" ? "rush" : "regular",
     orderDate,
@@ -171,11 +173,12 @@ export async function updateCotOrderAction(
   customerName?: string,
   competency?: string | null,
   indicator?: string | null,
+  customerEmail?: string | null,
 ): Promise<CotResult> {
   const user = await requireUser();
   const result = await updateCotOrderDetails(
     orderId,
-    { grade, subjectName, topic, lessonFor, deadline, workKind, customerName, competency, indicator },
+    { grade, subjectName, topic, lessonFor, deadline, workKind, customerName, competency, indicator, customerEmail },
     actorOf(user),
   );
   if (result.ok) {
@@ -273,6 +276,16 @@ export async function markCotSentAction(itemId: string): Promise<CotResult> {
 export async function unmarkCotSentAction(itemId: string): Promise<CotResult> {
   const user = await requireUser();
   const result = await unmarkCotItemSent(itemId, actorOf(user));
+  if (result.ok) {
+    revalidatePath("/cot");
+    revalidatePath("/cot/library");
+  }
+  return result;
+}
+
+export async function sendCotFilesAction(itemId: string): Promise<CotResult> {
+  const user = await requireUser();
+  const result = await sendCotFilesToCustomer(itemId, actorOf(user));
   if (result.ok) {
     revalidatePath("/cot");
     revalidatePath("/cot/library");

@@ -753,6 +753,14 @@ export function CotOrderList({
                     <dt className="text-sm text-muted-foreground">Ordered</dt>
                     <dd className="font-medium">{o.orderDate}</dd>
                   </div>
+                  {isAdmin && (
+                    <div>
+                      <dt className="text-sm text-muted-foreground">Customer email</dt>
+                      <dd className={`font-medium ${o.customerEmail ? "" : "text-destructive"}`}>
+                        {o.customerEmail || "⚠ none — add it to send files"}
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt className="text-sm text-muted-foreground">Deadline</dt>
                     <dd className="mt-0.5 inline-flex items-center gap-1.5 rounded-md bg-amber-100 px-2.5 py-1 text-base font-bold text-amber-900 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-800">
@@ -787,6 +795,7 @@ export function CotOrderList({
                       lessonFor: o.lessonFor,
                       deadline: o.deadline,
                       customerName: o.customerName,
+                      customerEmail: o.customerEmail,
                     }}
                   />
                 )}

@@ -75,6 +75,7 @@ export async function POST(request: NextRequest) {
     competency: body.competency != null ? String(body.competency) : null,
     indicator: body.indicator != null ? String(body.indicator) : null,
     lessonFor: normalizeLessonFor(body.lessonFor ?? body.lesson_for ?? body["lessonFor"]),
+    customerEmail: body.email != null ? String(body.email) : body.customerEmail != null ? String(body.customerEmail) : null,
     notes: body.notes != null ? String(body.notes) : null,
     payment: parsePayment(body.payment),
     orderType: normalizeOrderType(body.orderType ?? body.type),

@@ -152,6 +152,7 @@ export type CotOrderView = {
   competency: string | null;
   indicator: string | null;
   lessonFor: string | null;
+  customerEmail: string | null;
   notes: string | null;
   payment: string | null;
   orderType: "rush" | "regular";
@@ -232,6 +233,7 @@ async function loadOrders(orderRows: (typeof customOrders.$inferSelect)[]): Prom
       competency: o.competency,
       indicator: o.indicator,
       lessonFor: o.lessonFor,
+      customerEmail: o.customerEmail,
       notes: o.notes,
       payment: o.payment,
       orderType: o.orderType,

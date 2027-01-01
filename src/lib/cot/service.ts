@@ -5,6 +5,7 @@ import { customOrders, customOrderItems } from "@/db/schema";
 import { awardPointsForCotItem, reverseCotItemPoints } from "@/lib/quota/cycles";
 import { computeDeadline, type OrderType } from "@/lib/cot/deadline";
 import { cotPointsFor, cotPptGroupedAward, cotPptPerItem, getCotPptGroup, getPointsTable } from "@/lib/settings";
+import { sendMail } from "@/lib/email/mailer";
 
 // COT item statuses that haven't been credited yet, so re-pricing them is safe.
 const UNFINISHED_COT = ["available", "claimed", "in_review", "revision"] as const;
@@ -57,6 +58,7 @@ export type CreateCotOrderInput = {
   competency?: string | null;
   indicator?: string | null;
   lessonFor?: string | null;
+  customerEmail?: string | null;
   notes?: string | null;
   payment?: number | null;
   orderType: OrderType;
@@ -86,7 +88,11 @@ export async function createCotOrder(input: CreateCotOrderInput): Promise<CotRes
       // any admin edits to grade/subject/topic. So we only sync lessonFor.
       await db
         .update(customOrders)
-        .set({ lessonFor: input.lessonFor ?? null })
+        .set({
+          lessonFor: input.lessonFor ?? null,
+          // Fill the email in on re-import, but never wipe an existing one.
+          ...(input.customerEmail?.trim() ? { customerEmail: input.customerEmail.trim() } : {}),
+        })
         .where(eq(customOrders.id, existing.id));
       return { ok: true, id: existing.id };
     }
@@ -106,6 +112,7 @@ export async function createCotOrder(input: CreateCotOrderInput): Promise<CotRes
         competency: input.competency ?? null,
         indicator: input.indicator ?? null,
         lessonFor: input.lessonFor ?? null,
+        customerEmail: input.customerEmail?.trim() || null,
         notes: input.notes ?? null,
         payment: input.payment != null ? String(input.payment) : null,
         orderType: input.orderType,
@@ -184,6 +191,7 @@ export async function updateCotOrderDetails(
     customerName?: string;
     competency?: string | null;
     indicator?: string | null;
+    customerEmail?: string | null;
   },
   actor: CotActor,
 ): Promise<CotResult> {
@@ -208,6 +216,7 @@ export async function updateCotOrderDetails(
       ...(patch.customerName !== undefined ? { customerName: patch.customerName.trim() } : {}),
       ...(patch.competency !== undefined ? { competency: patch.competency } : {}),
       ...(patch.indicator !== undefined ? { indicator: patch.indicator } : {}),
+      ...(patch.customerEmail !== undefined ? { customerEmail: patch.customerEmail?.trim() || null } : {}),
     })
     .where(eq(customOrders.id, orderId));
 
@@ -520,6 +529,71 @@ export async function unmarkCotItemSent(itemId: string, actor: CotActor): Promis
   await db
     .update(customOrderItems)
     .set({ status: "approved", uploadedAt: null, uploadedBy: null, updatedAt: new Date() })
+    .where(eq(customOrderItems.id, itemId));
+  return { ok: true };
+}
+
+const EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/;
+
+/** The customer's email — the dedicated field, else parsed from the notes. */
+function customerEmailOf(order: { customerEmail: string | null; notes: string | null }): string | null {
+  if (order.customerEmail?.trim()) return order.customerEmail.trim();
+  const m = order.notes?.match(EMAIL_RE);
+  return m ? m[0] : null;
+}
+
+function cotDeliveryEmailHtml(opts: { customerName: string; link: string; isPpt: boolean }): string {
+  const { customerName, link, isPpt } = opts;
+  const body = isPpt
+    ? `<p>The <strong>PowerPoint (PPT)</strong> has now been uploaded to the same link as your DLP:</p>`
+    : `<p>Here is the file for your order. Kindly <strong>wait for the PPT to be uploaded</strong> — it will be added to the same link below.</p>`;
+  return `
+<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0f172a;">
+  <p>Hi ${customerName},</p>
+  ${body}
+  <p style="margin:18px 0;">
+    <a href="${link}" style="background:#0d9488;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;">Open your files</a>
+  </p>
+  <p style="font-size:13px;color:#475569;word-break:break-all;">Or copy this link: <a href="${link}">${link}</a></p>
+  <p style="margin-top:24px;font-size:13px;color:#475569;">Thank you,<br/>Teacher Eva &amp; Manuel Educational Services</p>
+</div>`;
+}
+
+/**
+ * Emails the finished file link to the customer and marks the deliverable sent
+ * (admin only). The link sent is the DLP's attached link — the PPT is placed in
+ * that same link — so the customer always gets one link for both.
+ */
+export async function sendCotFilesToCustomer(itemId: string, actor: CotActor): Promise<CotResult> {
+  if (!isAdmin(actor.role)) return { ok: false, message: "Only owners and admins can send files." };
+
+  const [item] = await db.select().from(customOrderItems).where(eq(customOrderItems.id, itemId)).limit(1);
+  if (!item) return { ok: false, message: "Item not found." };
+  if (item.status !== "approved") return { ok: false, message: "Approve the deliverable first, then send." };
+
+  const [order] = await db.select().from(customOrders).where(eq(customOrders.id, item.orderId)).limit(1);
+  if (!order) return { ok: false, message: "Order not found." };
+
+  const to = customerEmailOf(order);
+  if (!to) return { ok: false, message: "No customer email on this order. Add it in the order details first." };
+
+  // The link to send is the DLP's attached link (the PPT goes in the same link);
+  // fall back to this item's own link if there's no DLP link.
+  const siblings = await db.select().from(customOrderItems).where(eq(customOrderItems.orderId, item.orderId));
+  const dlp = siblings.find((s) => s.type === "COT_DLP" || s.type === "DLP");
+  const link = (dlp?.fileUrl || item.fileUrl || "").trim();
+  if (!link) return { ok: false, message: "No file link attached yet. The DLP editor should attach the link first." };
+
+  const isPpt = item.type === "COT_PPT" || item.type === "PPT";
+  const subject = `Your lesson files — ${order.subjectName ?? "TEM"}${order.topic ? ` · ${order.topic}` : ""}`;
+  const html = cotDeliveryEmailHtml({ customerName: order.customerName, link, isPpt });
+
+  const res = await sendMail({ to, subject, html, account: "customer" });
+  if (!res.ok) return { ok: false, message: `Could not send the email: ${res.message ?? "unknown error"}` };
+
+  await db
+    .update(customOrderItems)
+    .set({ status: "uploaded", uploadedAt: new Date(), uploadedBy: actor.id, updatedAt: new Date() })
     .where(eq(customOrderItems.id, itemId));
   return { ok: true };
 }

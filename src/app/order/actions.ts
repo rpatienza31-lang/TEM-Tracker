@@ -93,6 +93,7 @@ export async function submitPublicCotOrder(_prev: PublicOrderState, formData: Fo
     competency,
     indicator,
     lessonFor,
+    customerEmail: email,
     notes,
     orderType: s(formData, "orderType") === "rush" ? "rush" : "regular",
     // The order date is when the client submits.

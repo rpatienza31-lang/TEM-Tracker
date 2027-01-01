@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { STATUS_BADGE_CLASS, STATUS_LABELS, DELIVERABLE_TYPE_LABELS, type ItemStatus, type DeliverableType } from "@/lib/constants";
 import { setCotItemScheduleAction } from "@/lib/work-items/actions";
-import { approveCotAction, assignCotAction, backjobCotAction, claimCotAction, markCotItemDoneAction, markCotSentAction, releaseCotAction, submitCotAction, unapproveCotAction, unmarkCotSentAction } from "./actions";
+import { approveCotAction, assignCotAction, backjobCotAction, claimCotAction, markCotItemDoneAction, markCotSentAction, releaseCotAction, sendCotFilesAction, submitCotAction, unapproveCotAction, unmarkCotSentAction } from "./actions";
 
 type Item = {
   id: string;
@@ -159,16 +159,28 @@ export function CotItemControls({
         )}
 
         {/* Approved but NOT yet sent — the key next step so orders don't vanish
-            before the files actually reach the customer. */}
+            before the files actually reach the customer. The primary action
+            emails the file link to the customer, then marks it sent. */}
         {status === "approved" && isAdmin && (
-          <Button
-            size="sm"
-            disabled={pending}
-            onClick={() => run(() => markCotSentAction(item.id))}
-            className="bg-emerald-600 text-white hover:bg-emerald-700"
-          >
-            ✅ Mark as sent to customer
-          </Button>
+          <>
+            <Button
+              size="sm"
+              disabled={pending}
+              onClick={() => run(() => sendCotFilesAction(item.id))}
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+            >
+              📧 Send file to customer
+            </Button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => run(() => markCotSentAction(item.id))}
+              className="text-xs text-muted-foreground underline hover:text-foreground"
+              title="Mark sent without emailing (e.g. you already sent it yourself)"
+            >
+              mark sent only
+            </button>
+          </>
         )}
 
         {status === "uploaded" && (
